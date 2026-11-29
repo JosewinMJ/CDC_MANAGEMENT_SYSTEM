@@ -83,10 +83,15 @@ Route::prefix('v1')->group(function () {
             Route::get('/coding-challenge/questions', [CodingChallengeController::class, 'listQuestions']);
             Route::post('/coding-challenge/questions', [CodingChallengeController::class, 'storeQuestion']);
             Route::get('/coding-challenge/leaderboard', [CodingChallengeController::class, 'leaderboard']);
+            Route::get('/coding-challenge/tracker', [CodingChallengeController::class, 'trackerOverview']);
+            Route::post('/coding-challenge/tracker/sync-pending', [CodingChallengeController::class, 'syncPending']);
+            Route::post('/coding-challenge/tracker/sync-all', [CodingChallengeController::class, 'syncAll']);
+            Route::patch('/coding-challenge/tracker/abnormal/{id}', [CodingChallengeController::class, 'updateAbnormalNote']);
         });
 
         // Admin-Only Master Governance Scope (Strict RBAC)
         Route::middleware('role:ADMIN')->prefix('admin')->group(function () {
+            Route::post('/coding-challenge/tracker/launch', [CodingChallengeController::class, 'launch']);
             Route::get('/dashboard', [AdminPortalController::class, 'dashboard']);
             Route::get('/reports', [AdminGovernanceController::class, 'reports']);
             Route::get('/students', [AdminPortalController::class, 'students']);

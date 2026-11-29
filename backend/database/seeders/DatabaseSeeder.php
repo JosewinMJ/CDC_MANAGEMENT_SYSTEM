@@ -6,7 +6,10 @@ use App\Models\AcademicCorrection;
 use App\Models\Application;
 use App\Models\AuditLog;
 use App\Models\CalendarEvent;
+use App\Models\CodingDailyLog;
 use App\Models\CodingQuestion;
+use App\Models\CodingTrackerSetting;
+use App\Models\CodingWeeklyReport;
 use App\Models\Company;
 use App\Models\ConsultancyRecord;
 use App\Models\FacultyProfile;
@@ -19,6 +22,7 @@ use App\Models\Mou;
 use App\Models\Notice;
 use App\Models\ParentAlert;
 use App\Models\StudentCodingSolve;
+use App\Models\StudentCodingTracker;
 use App\Models\StudentDocument;
 use App\Models\StudentProfile;
 use App\Models\User;
@@ -423,15 +427,23 @@ class DatabaseSeeder extends Seeder
             'read_by_student_ids' => [],
         ]);
 
-        // 9. Daily Coding Challenge Questions (Ready for Monday Student Practice)
+        // 9. Daily Coding Challenge Questions & DSA Tracker Seed
+        CodingTrackerSetting::create([
+            'start_date' => '2026-11-19',
+            'weekly_target' => 10,
+            'abnormal_jump' => 20,
+            'last_completed_at' => now()->subHours(2),
+            'last_mode' => 'nightly',
+        ]);
+
         $codingQuestions = [
             ['title' => '1. Two Sum', 'leetcode_url' => 'https://leetcode.com/problems/two-sum/', 'difficulty' => 'Easy', 'topics' => ['Arrays', 'Hashing']],
-            ['title' => '121. Best Time to Buy and Sell Stock', 'leetcode_url' => 'https://leetcode.com/problems/best-time-to-buy-and-sell-stock/', 'difficulty' => 'Easy', 'topics' => ['Arrays', 'Sliding Window']],
-            ['title' => '20. Valid Parentheses', 'leetcode_url' => 'https://leetcode.com/problems/valid-parentheses/', 'difficulty' => 'Easy', 'topics' => ['Stacks & Queues', 'Strings']],
-            ['title' => '56. Merge Intervals', 'leetcode_url' => 'https://leetcode.com/problems/merge-intervals/', 'difficulty' => 'Medium', 'topics' => ['Arrays', 'Sorting & Searching']],
-            ['title' => '102. Binary Tree Level Order Traversal', 'leetcode_url' => 'https://leetcode.com/problems/binary-tree-level-order-traversal/', 'difficulty' => 'Medium', 'topics' => ['Trees & BST', 'Stacks & Queues']],
-            ['title' => '146. LRU Cache', 'leetcode_url' => 'https://leetcode.com/problems/lru-cache/', 'difficulty' => 'Medium', 'topics' => ['Hashing', 'Linked List']],
-            ['title' => '42. Trapping Rain Water', 'leetcode_url' => 'https://leetcode.com/problems/trapping-rain-water/', 'difficulty' => 'Hard', 'topics' => ['Two Pointers', 'Dynamic Programming']],
+            ['title' => '121. Best Time to Buy and Sell Stock', 'leetcode_url' => 'https://leetcode.com/problems/best-time-to-buy-and-sell-stock/', 'difficulty' => 'Easy', 'topics' => ['Arrays', 'Two pointers & sliding window']],
+            ['title' => '20. Valid Parentheses', 'leetcode_url' => 'https://leetcode.com/problems/valid-parentheses/', 'difficulty' => 'Easy', 'topics' => ['Stacks & queues', 'Strings']],
+            ['title' => '56. Merge Intervals', 'leetcode_url' => 'https://leetcode.com/problems/merge-intervals/', 'difficulty' => 'Medium', 'topics' => ['Arrays', 'Sorting & searching']],
+            ['title' => '102. Binary Tree Level Order Traversal', 'leetcode_url' => 'https://leetcode.com/problems/binary-tree-level-order-traversal/', 'difficulty' => 'Medium', 'topics' => ['Trees including BST', 'Stacks & queues']],
+            ['title' => '146. LRU Cache', 'leetcode_url' => 'https://leetcode.com/problems/lru-cache/', 'difficulty' => 'Medium', 'topics' => ['Hashing', 'Linked lists']],
+            ['title' => '42. Trapping Rain Water', 'leetcode_url' => 'https://leetcode.com/problems/trapping-rain-water/', 'difficulty' => 'Hard', 'topics' => ['Two pointers & sliding window', 'Dynamic programming']],
         ];
         foreach ($codingQuestions as $idx => $cq) {
             $qModel = CodingQuestion::create([
@@ -449,12 +461,49 @@ class DatabaseSeeder extends Seeder
                     'student_profile_id' => $snehaProfile->id,
                     'coding_question_id' => $qModel->id,
                     'title' => $qModel->title,
+                    'problem_slug' => basename(rtrim($qModel->leetcode_url, '/')),
                     'leetcode_url' => $qModel->leetcode_url,
                     'difficulty' => $qModel->difficulty,
                     'topics' => $qModel->topics,
                     'solved_at' => now()->subDays(1),
                 ]);
             }
+        }
+
+        foreach ([
+            [$snehaProfile, 74, 58, 16, 12, 7, 2],
+            [$aaravProfile, 110, 155, 45, 22, 11, 0],
+            [$rohanUser->studentProfile, 50, 38, 4, 8, 5, 0],
+        ] as [$sp, $ce, $cm, $ch, $sinceTot, $wk, $postedDone]) {
+            StudentCodingTracker::create([
+                'student_profile_id' => $sp->id,
+                'tracking_status' => 'OK',
+                'cur_easy' => $ce,
+                'cur_medium' => $cm,
+                'cur_hard' => $ch,
+                'base_easy' => max(0, $ce - (int)round($sinceTot * 0.5)),
+                'base_medium' => max(0, $cm - (int)floor($sinceTot * 0.4)),
+                'base_hard' => max(0, $ch - max(0, $sinceTot - (int)round($sinceTot * 0.5) - (int)floor($sinceTot * 0.4))),
+                'wk_easy' => max(0, $ce - (int)ceil($wk * 0.6)),
+                'wk_medium' => max(0, $cm - (int)floor($wk * 0.4)),
+                'wk_hard' => $ch,
+                'since_start_easy' => (int)round($sinceTot * 0.5),
+                'since_start_medium' => (int)floor($sinceTot * 0.4),
+                'since_start_hard' => max(0, $sinceTot - (int)round($sinceTot * 0.5) - (int)floor($sinceTot * 0.4)),
+                'since_start_total' => $sinceTot,
+                'solved_this_week' => $wk,
+                'posted_done' => $postedDone,
+                'last_solved_on' => now()->subDay()->toDateString(),
+                'last_checked_at' => now()->subHours(2),
+            ]);
+            CodingDailyLog::create([
+                'log_date' => now()->toDateString(),
+                'student_profile_id' => $sp->id,
+                'easy' => $ce,
+                'medium' => $cm,
+                'hard' => $ch,
+                'total' => $ce + $cm + $ch,
+            ]);
         }
 
         // 10. Interviews, Calendar Events, and Parent Alerts (Unified MySQL)

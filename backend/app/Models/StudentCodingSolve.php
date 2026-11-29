@@ -13,6 +13,7 @@ class StudentCodingSolve extends Model
     {
         return [
             'topics' => 'array',
+            'leetcode_tags' => 'array',
             'solved_at' => 'datetime',
         ];
     }

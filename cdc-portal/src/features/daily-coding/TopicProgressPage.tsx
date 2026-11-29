@@ -29,7 +29,9 @@ export const TopicProgressPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-[#142B4A]">Program Topic Progress (18 Curated Topics)</h1>
+          <h1 className="text-xl font-bold text-[#142B4A]">
+            Program Topic Progress ({topics.length > 0 ? `${topics.length - 1} Syllabus Topics + Other` : 'DSA Topics'})
+          </h1>
           <p className="text-xs text-[#78869A] mt-0.5">
             Structured algorithmic syllabus in teaching order with Easy, Medium, and Hard coverage
           </p>

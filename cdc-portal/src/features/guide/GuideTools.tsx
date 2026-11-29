@@ -3,6 +3,7 @@ import { apiRequest } from '../../services/apiClient';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { formatDate } from '../../shared/utils';
 import { card, Empty, field, PageHeading, primary, secondary } from './GuidePanels';
+import { DsaTrackerPanel } from '../daily-coding/DsaTrackerPanel';
 import { dateKey } from './guideData';
 
 interface Question {
@@ -55,7 +56,12 @@ export function GuideCoding() {
     try {
       await apiRequest('/coding-challenge/questions', {
         ...guide, method: 'POST',
-        body: JSON.stringify({ ...question, title: question.title.trim(), topics: ['DSA'] }),
+        body: JSON.stringify({
+          leetcodeUrl: question.leetcodeUrl.trim(),
+          ...(question.title.trim() ? { title: question.title.trim() } : {}),
+          ...(question.difficulty ? { difficulty: question.difficulty } : {}),
+          dueDate: question.dueDate,
+        }),
       });
       setQuestion(blankQuestion);
       setFeedback({ success: 'Coding question published.' });
@@ -68,19 +74,19 @@ export function GuideCoding() {
   }
 
   return <div className="space-y-4">
-    <PageHeading title="Daily coding challenge" description="Post questions and check student participation." />
+    <PageHeading title="Daily coding challenge" description="Post questions, track weekly compliance, and sync student LeetCode progress." />
     <form onSubmit={postQuestion} className={`${card} space-y-4 p-4 sm:p-5`}>
       <h2 className="font-bold text-[#142B4A]">Post a question</h2>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1 text-sm font-semibold">Problem title
-          <input className={field} required maxLength={180} value={question.title} onChange={e => setQuestion({ ...question, title: e.target.value })} />
+        <label className="space-y-1 text-sm font-semibold">Problem title (optional — auto-fetched from URL)
+          <input className={field} maxLength={180} value={question.title} onChange={e => setQuestion({ ...question, title: e.target.value })} />
         </label>
         <label className="space-y-1 text-sm font-semibold">LeetCode problem URL
           <input className={field} type="url" required maxLength={500} value={question.leetcodeUrl} onChange={e => setQuestion({ ...question, leetcodeUrl: e.target.value })} />
         </label>
         <label className="space-y-1 text-sm font-semibold">Difficulty
           <select className={field} value={question.difficulty} onChange={e => setQuestion({ ...question, difficulty: e.target.value })}>
-            <option>Easy</option><option>Medium</option><option>Hard</option>
+            <option value="">Auto-detect</option><option>Easy</option><option>Medium</option><option>Hard</option>
           </select>
         </label>
         <label className="space-y-1 text-sm font-semibold">Due date
@@ -88,9 +94,10 @@ export function GuideCoding() {
         </label>
       </div>
       <Feedback {...feedback} />
-      <button type="submit" disabled={posting || !question.title.trim()} className={primary}>{posting ? 'Posting…' : 'Post question'}</button>
+      <button type="submit" disabled={posting || !question.leetcodeUrl.trim()} className={primary}>{posting ? 'Posting…' : 'Post question'}</button>
     </form>
     {loadError && <div className="space-y-2"><Feedback error={loadError} /><button className={secondary} onClick={() => { setLoadError(''); setRefresh(version => version + 1); }}>Retry</button></div>}
+    <DsaTrackerPanel portal="guide" onSynced={() => setRefresh(version => version + 1)} />
     <div className="grid gap-4 lg:grid-cols-2">
       <section className={`${card} p-4`}>
         <h2 className="font-bold text-[#142B4A]">Posted questions</h2>

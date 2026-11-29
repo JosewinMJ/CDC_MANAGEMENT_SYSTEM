@@ -21,6 +21,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } fro
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest, downloadApiFile } from '../../services/apiClient';
 import { DocumentDownload } from '../../components/common/DocumentDownload';
+import { DsaTrackerPanel } from '../daily-coding/DsaTrackerPanel';
 import {
   AdminEligibilityModal,
   AdminFacultyRosterModal,
@@ -231,7 +232,12 @@ export const AdminPortal: React.FC = () => {
       await apiRequest('/coding-challenge/questions', {
         method: 'POST',
         portal: 'admin',
-        body: JSON.stringify({ ...newQ, topics: ['DSA'] }),
+        body: JSON.stringify({
+          leetcodeUrl: newQ.leetcodeUrl.trim(),
+          ...(newQ.title.trim() ? { title: newQ.title.trim() } : {}),
+          ...(newQ.difficulty ? { difficulty: newQ.difficulty } : {}),
+          dueDate: newQ.dueDate,
+        }),
       });
       setNewQ({ title: '', leetcodeUrl: '', difficulty: 'Easy', dueDate: '2026-12-05' });
       setStatusMsg({ type: 'ok', text: 'Daily Coding Challenge question posted for students.' });
@@ -741,15 +747,18 @@ export const AdminPortal: React.FC = () => {
             element={
               <div className="space-y-6">
                 <form onSubmit={handlePostQuestion} className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs">
-                  <input required placeholder="Problem Title (e.g. 200. Number of Islands)" value={newQ.title} onChange={e => setNewQ({ ...newQ, title: e.target.value })} className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300" />
+                  <input placeholder="Title (optional — auto-fetched from URL)" value={newQ.title} onChange={e => setNewQ({ ...newQ, title: e.target.value })} className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300" />
                   <input type="url" required placeholder="LeetCode Problem URL" value={newQ.leetcodeUrl} onChange={e => setNewQ({ ...newQ, leetcodeUrl: e.target.value })} className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300" />
                   <select value={newQ.difficulty} onChange={e => setNewQ({ ...newQ, difficulty: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                    <option value="">Auto-detect</option>
                     <option value="Easy">Easy</option>
                     <option value="Medium">Medium</option>
                     <option value="Hard">Hard</option>
                   </select>
                   <button type="submit" className="py-2 px-3 rounded-lg bg-[#2855A6] text-white font-semibold">+ Post Question</button>
                 </form>
+
+                <DsaTrackerPanel portal="admin" canLaunch onSynced={loadAll} />
 
                 <div className="grid md:grid-cols-2 gap-6">
                   <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2 text-xs">

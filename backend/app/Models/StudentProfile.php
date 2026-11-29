@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class StudentProfile extends Model
@@ -63,6 +64,11 @@ class StudentProfile extends Model
     public function codingSolves(): HasMany
     {
         return $this->hasMany(StudentCodingSolve::class);
+    }
+
+    public function codingTracker(): HasOne
+    {
+        return $this->hasOne(StudentCodingTracker::class);
     }
 
     public function mentoringRemarks(): HasMany

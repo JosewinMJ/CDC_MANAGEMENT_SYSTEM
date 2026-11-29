@@ -450,4 +450,77 @@ class CdcIndustrialApiTest extends TestCase
                 ->assertJsonPath('resolvedPortal', $scope);
         }
     }
+
+    public function test_dsa_tracker_topic_map_abnormal_jump_weekly_snapshot_and_launch(): void
+    {
+        $service = app(\App\Services\DsaTrackerService::class);
+
+        // 1. Handle parsing handles URLs, @prefix, query strings
+        $this->assertSame('neal_wu', $service->parseUsername('https://leetcode.com/u/neal_wu/?tab=submissions'));
+        $this->assertSame('neal_wu', $service->parseUsername('https://leetcode.com/neal_wu/'));
+        $this->assertSame('neal_wu', $service->parseUsername('@neal_wu'));
+
+        // 2. Topic map matches multi-tags & distinguishes Tree vs Graph DFS/BFS
+        $twoSumTopics = $service->programTopics(['Array', 'Hash Table']);
+        $this->assertSame(['Arrays', 'Hashing'], $twoSumTopics);
+        $treeTopics = $service->programTopics(['Tree', 'Depth-First Search']);
+        $this->assertSame(['Trees including BST'], $treeTopics);
+        $graphTopics = $service->programTopics(['Depth-First Search', 'Union Find']);
+        $this->assertSame(['Graphs'], $graphTopics);
+
+        // 3. Abnormal jump (>= 20) triggers abnormal log & weekly snapshot resets week counter
+        $student = User::where('email', 'user@vitstudent.ac.in')->firstOrFail()->studentProfile;
+        $service->syncSingleProfile($student, 'nightly', [
+            'state' => 'ok',
+            'easy' => 90,
+            'medium' => 68,
+            'hard' => 16,
+            'recent' => [
+                ['title' => 'Subarray Sum Equals K', 'slug' => 'subarray-sum-equals-k', 'ts' => now()->timestamp, 'difficulty' => 'Medium', 'topics' => ['Arrays', 'Hashing'], 'tags' => ['Array', 'Hash Table']],
+            ],
+        ]);
+
+        $tracker = $student->codingTracker()->firstOrFail();
+        $this->assertSame(174, $tracker->cur_easy + $tracker->cur_medium + $tracker->cur_hard);
+        $this->assertDatabaseHas('coding_abnormal_activities', [
+            'student_profile_id' => $student->id,
+            'jump_count' => 26,
+        ]);
+
+        // 4. HOD tracker view, abnormal note update, weekly snapshot, and Admin launch work cleanly
+        $admin = User::where('email', 'cdc.admin@vit.ac.in')->firstOrFail();
+        $guide = User::where('email', 'k.ramanathan@vit.ac.in')->firstOrFail();
+
+        Sanctum::actingAs($admin);
+        $overview = $this->getJson('/api/v1/coding-challenge/tracker')->assertOk()->json();
+        $this->assertGreaterThanOrEqual(3, count($overview['hodView']));
+        $this->assertNotEmpty($overview['abnormalActivities']);
+
+        $abId = $overview['abnormalActivities'][0]['id'];
+        $this->patchJson("/api/v1/coding-challenge/tracker/abnormal/{$abId}", [
+            'note' => 'Verified contest batch solve with student',
+        ])->assertOk()->assertJsonPath('reviewerNote', 'Verified contest batch solve with student');
+
+        $service->recordWeeklySnapshot(now()->toDateString(), (int)now()->weekOfYear, \App\Models\CodingTrackerSetting::current());
+        $this->assertDatabaseHas('coding_weekly_reports', ['student_profile_id' => $student->id]);
+        $this->assertSame(0, $student->codingTracker()->first()->solved_this_week);
+
+        // Guide cannot call Admin-only launch endpoint; Admin can
+        Sanctum::actingAs($guide);
+        $this->postJson('/api/v1/admin/coding-challenge/tracker/launch', ['startDate' => '2026-12-01'])->assertStatus(403);
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/v1/admin/coding-challenge/tracker/launch', [
+            'startDate' => '2026-12-01',
+            'weeklyTarget' => 12,
+            'abnormalJump' => 15,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('coding_tracker_settings', [
+            'start_date' => '2026-12-01',
+            'weekly_target' => 12,
+            'abnormal_jump' => 15,
+        ]);
+        $this->assertSame(0, \App\Models\CodingAbnormalActivity::count());
+    }
 }
