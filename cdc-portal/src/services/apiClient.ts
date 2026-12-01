@@ -10,6 +10,39 @@ const TOKEN_KEYS: Record<PortalScope, string> = {
   admin: 'cdc_token_admin',
 };
 
+export const USER_KEYS: Record<PortalScope, string> = {
+  student: 'cdc_user_student',
+  guide: 'cdc_user_guide',
+  admin: 'cdc_user_admin',
+};
+
+const refreshInFlight: Partial<Record<PortalScope, Promise<string | null>>> = {};
+
+export async function issueDirectPortalSession(scope: PortalScope): Promise<{ token: string; user: unknown } | null> {
+  const res = await fetch(`${API_BASE}/auth/direct-session`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ portal: scope }),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { token: string; user: unknown };
+  setAuthToken(data.token, scope);
+  localStorage.setItem(USER_KEYS[scope], JSON.stringify(data.user));
+  return data;
+}
+
+async function refreshDirectToken(scope: PortalScope): Promise<string | null> {
+  if (!refreshInFlight[scope]) {
+    refreshInFlight[scope] = issueDirectPortalSession(scope)
+      .then(data => data?.token ?? null)
+      .catch(() => null)
+      .finally(() => {
+        delete refreshInFlight[scope];
+      });
+  }
+  return refreshInFlight[scope]!;
+}
+
 export function detectPortalFromPath(pathname?: string): PortalScope {
   const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/student');
   if (path.startsWith('/admin')) return 'admin';
@@ -33,10 +66,11 @@ export function setAuthToken(token: string | null, scope?: PortalScope): void {
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { portal?: PortalScope } = {}
+  options: RequestInit & { portal?: PortalScope; _retriedAuth?: boolean } = {}
 ): Promise<T> {
-  const { portal, ...fetchOpts } = options;
-  const token = getAuthToken(portal);
+  const { portal, _retriedAuth, ...fetchOpts } = options;
+  const targetScope = portal ?? detectPortalFromPath();
+  const token = getAuthToken(targetScope);
   const isFormData = fetchOpts.body instanceof FormData;
 
   const headers: Record<string, string> = {
@@ -50,6 +84,14 @@ export async function apiRequest<T>(
     ...fetchOpts,
     headers,
   });
+
+  // Auto-recover cleanly if browser has a stale token after DB re-seed
+  if (res.status === 401 && !_retriedAuth && !path.startsWith('/auth/')) {
+    const newToken = await refreshDirectToken(targetScope);
+    if (newToken) {
+      return apiRequest<T>(path, { ...options, portal: targetScope, _retriedAuth: true });
+    }
+  }
 
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;

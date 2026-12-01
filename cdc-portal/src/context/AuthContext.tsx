@@ -1,11 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { User, UserRole } from '../shared/types';
 import {
   apiRequest,
   detectPortalFromPath,
   getAuthToken,
+  issueDirectPortalSession,
   PortalScope,
   setAuthToken,
+  USER_KEYS,
 } from '../services/apiClient';
 
 export interface AuthenticatedUser extends User {
@@ -33,12 +36,7 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const USER_KEYS: Record<PortalScope, string> = {
-  student: 'cdc_user_student',
-  guide: 'cdc_user_guide',
-  admin: 'cdc_user_admin',
-};
+const verifiedThisLoad = new Set<PortalScope>();
 
 function readStoredUser(scope: PortalScope): AuthenticatedUser | null {
   try {
@@ -56,37 +54,55 @@ export function roleMatchesPortal(role: UserRole, scope: PortalScope): boolean {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const location = useLocation();
   const [, setVersion] = useState(0);
   const bump = () => setVersion(v => v + 1);
 
-  const activeScope = detectPortalFromPath();
+  const activeScope = detectPortalFromPath(location.pathname);
   const activeUser = readStoredUser(activeScope);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const p = window.location.pathname;
+    const p = location.pathname;
     if (!p.startsWith('/student') && !p.startsWith('/guide') && !p.startsWith('/admin')) {
       return;
     }
     const scope = detectPortalFromPath(p);
-    if (!getAuthToken(scope)) return;
+    if (verifiedThisLoad.has(scope)) return;
+
+    const token = getAuthToken(scope);
+    if (!token) return;
+
     apiRequest<AuthenticatedUser>('/auth/me', { portal: scope })
       .then(user => {
         if (roleMatchesPortal(user.role, scope)) {
+          verifiedThisLoad.add(scope);
           localStorage.setItem(USER_KEYS[scope], JSON.stringify(user));
           bump();
         } else {
-          setAuthToken(null, scope);
-          localStorage.removeItem(USER_KEYS[scope]);
-          bump();
+          return issueDirectPortalSession(scope).then(() => {
+            verifiedThisLoad.add(scope);
+            bump();
+          });
         }
       })
       .catch(() => {
-        setAuthToken(null, scope);
-        localStorage.removeItem(USER_KEYS[scope]);
-        bump();
+        issueDirectPortalSession(scope)
+          .then(res => {
+            if (res) {
+              verifiedThisLoad.add(scope);
+            } else {
+              setAuthToken(null, scope);
+              localStorage.removeItem(USER_KEYS[scope]);
+            }
+            bump();
+          })
+          .catch(() => {
+            setAuthToken(null, scope);
+            localStorage.removeItem(USER_KEYS[scope]);
+            bump();
+          });
       });
-  }, []);
+  }, [location.pathname]);
 
   const fallbackUser: AuthenticatedUser = {
     id: 'guest',
@@ -113,23 +129,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const ensureDirectSession = async (scope: PortalScope): Promise<AuthenticatedUser> => {
     const existing = readStoredUser(scope);
-    if (getAuthToken(scope) && existing && roleMatchesPortal(existing.role, scope)) {
+    if (verifiedThisLoad.has(scope) && getAuthToken(scope) && existing && roleMatchesPortal(existing.role, scope)) {
       return existing;
     }
 
-    const res = await apiRequest<{
-      token: string;
-      resolvedPortal: PortalScope;
-      user: AuthenticatedUser;
-    }>('/auth/direct-session', {
-      method: 'POST',
-      body: JSON.stringify({ portal: scope }),
-    });
-
-    setAuthToken(res.token, scope);
-    localStorage.setItem(USER_KEYS[scope], JSON.stringify(res.user));
+    const res = await issueDirectPortalSession(scope);
+    if (!res) {
+      throw new Error(`Unable to open ${scope} portal session.`);
+    }
+    verifiedThisLoad.add(scope);
     bump();
-    return res.user;
+    return res.user as AuthenticatedUser;
   };
 
   const loginUnified = async (
