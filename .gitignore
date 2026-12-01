@@ -1,12 +1,21 @@
-# Runtime export snapshots (keep .htaccess)
-exports/*.csv
-exports/*.xls
+node_modules/
+dist/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
 
-# Local environment overrides
 .env
 .env.local
+backend/.env
+web/.env
 
-# OS & Editor files
+legacy/backend/vendor/
+legacy/cdc-portal/node_modules/
+legacy/cdc-portal/dist/
+legacy/exports/*.csv
+legacy/exports/*.xls
+
 .DS_Store
 Thumbs.db
 *.log

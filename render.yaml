@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: cdc-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install && pnpm --filter @cdc/shared-types build && pnpm --filter @cdc/backend prisma:generate && pnpm --filter @cdc/backend build
+    startCommand: pnpm --filter @cdc/backend prisma:migrate && node backend/dist/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_CERTIFICATES_BUCKET
+        value: cdc-certificates
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: PORTAL_DIRECT_ACCESS
+        value: 'true'
+
+  - type: web
+    name: cdc-web
+    runtime: static
+    buildCommand: pnpm install && pnpm --filter @cdc/shared-types build && pnpm --filter @cdc/web build
+    staticPublishPath: web/dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://cdc-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false

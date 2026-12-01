@@ -1,0 +1,26 @@
+{
+  "name": "cdc-management-system",
+  "private": true,
+  "version": "2.0.0",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter @cdc/shared-types build && pnpm --filter @cdc/backend build && pnpm --filter @cdc/web build",
+    "test": "pnpm --filter @cdc/shared-types test && pnpm --filter @cdc/backend test && pnpm --filter @cdc/web test",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "depcruise": "depcruise shared-types/src backend/src web/src --config .dependency-cruiser.cjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.57.0",
+    "axe-core": "^4.14.1",
+    "dependency-cruiser": "^16.10.4",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "prettier": "^3.7.4",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.48.0"
+  }
+}

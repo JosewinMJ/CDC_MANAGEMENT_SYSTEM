@@ -1,50 +1,43 @@
-# CDC Management System — Industrial 3-Portal Platform (Laravel 12 + React 19 + MySQL/phpMyAdmin)
+# Career Development Centre (CDC) Management System — TypeScript Monorepo
 
-A production-structured **Career Development Centre (CDC) Management System** integrating:
-1. **`backend/` — Laravel 12 + Sanctum REST API** (`/api/v1/*`) with Eloquent ORM, version-controlled migrations, role-based middleware (`STUDENT`, `GUIDE`, `ADMIN_*`), rate limiting, audit logging, 1-click `.sql` backup, and `.xlsx`/`.xls`/`.csv` auto-import/export.
-2. **`cdc-portal/` — Unified React 19 + TypeScript + Vite Frontend** containing all three portals:
-   - **Student Portal (`/student/*`)** — Dashboard, Calendar, 6-tab Profile, Eligibility Checker, Applications, 3-Track Internships, LeetCode Tracker, Notices, Parent Alerts.
-   - **Guide / Faculty Portal (`/guide/*`)** — Assigned Mentees Roster, Internship Reviews, Document Verification, Guide Notice Publisher.
-   - **Admin Portal (`/admin/*`)** — Executive Recharts Dashboard, Student & Faculty Master DBs, Company/Drive Builder, Application Stage Control, Academic Correction Approvals, Universal `.xlsx`/`.csv` Auto-Sync, Audit Trail & SQL Backup.
-3. **`admin/` & `shared/` — Legacy Core PHP XAMPP Admin Portal** (preserved for direct Apache/XAMPP usage on `cdc_management`).
+Modernized institutional placement, internship, faculty mentorship, and daily DSA tracker platform built with a `pnpm` monorepo (`shared-types`, `backend`, `web`). The previous Laravel/MySQL implementation is preserved in [`legacy/`](./legacy/).
 
----
+## Stack Architecture
 
-## Quick Setup (Collaborators)
+- **Frontend (`web/`)**: React 19, TypeScript, Vite 8, React Router 7, TanStack Query 5, CSS Modules + custom design kit tokens (`web/src/design-kit/`), `@react-oauth/google` Sign-In + credential-free 3-portal direct selector.
+- **Backend (`backend/`)**: Node.js + Express 5 (TypeScript), Prisma 7 ORM (`@prisma/adapter-pg`), shared Zod 4 validation (`@cdc/shared-types`), Google OAuth + JWT auth & RBAC, Helmet, CORS, Redis-backed rate limiting (with in-memory fallback), PDFKit dossier/executive reports, SheetJS (`.xlsx`/`.csv`) import/export, Supabase private bucket storage (with local disk fallback).
+- **Database & Hosting**: PostgreSQL (Supabase), Supabase Storage (`cdc-certificates` private bucket), Redis, Docker (`docker-compose.yml`), Render (`render.yaml`).
+- **Tooling & Quality**: `pnpm` workspaces, Vitest, Testing Library, `axe-core`, Supertest, Playwright, ESLint 9, Prettier, `dependency-cruiser`.
 
-### 1. Start XAMPP MySQL & Create Database
-Open **XAMPP Control Panel** → Start **Apache** and **MySQL**, then in **phpMyAdmin** (`http://localhost/phpmyadmin/`):
-- Create database `cdc_industrial` (or run `php artisan migrate --seed` after configuring `.env`).
+## Local Development (Docker)
 
-### 2. Backend Setup (`backend/`)
 ```bash
-cd backend
-copy .env.example .env
-# Set DB_CONNECTION=mysql, DB_HOST=127.0.0.1, DB_PORT=3306, DB_DATABASE=cdc_industrial, DB_USERNAME=root, DB_PASSWORD=
-composer install
-php artisan key:generate
-php artisan migrate --seed
-php artisan serve --host=127.0.0.1 --port=8000
+docker compose up --build
 ```
 
-### 3. Frontend Setup (`cdc-portal/`)
+- Web UI: `http://localhost:5173`
+- API Health: `http://localhost:4000/health`
+
+## Local Development (Node + PostgreSQL)
+
+1. Configure `backend/.env` from `backend/.env.example` (`DATABASE_URL`, optional `REDIS_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_CLIENT_ID`).
+2. Generate Prisma Client, apply migrations, and seed demo institutional records:
+   ```bash
+   pnpm --filter @cdc/backend prisma:generate
+   pnpm --filter @cdc/backend prisma:migrate
+   pnpm --filter @cdc/backend db:seed
+   ```
+3. Start development servers:
+   ```bash
+   pnpm dev
+   ```
+
+## Quality & Verification Commands
+
 ```bash
-cd cdc-portal
-npm install
-npm run build
-npm run dev
+pnpm build
+pnpm test
+pnpm lint
+pnpm format:check
+pnpm depcruise
 ```
-Or double-click **`run_industrial.bat`** on Windows to launch both servers together!
-
-### Updating an existing installation
-
-Run `php artisan migrate` from `backend/` before serving the updated portal. Internship evidence and student document uploads are stored on Laravel's private `local` disk, so keep `backend/storage/app/private` writable and persistent. To support three 5 MB internship attachments in one submission, configure PHP with `upload_max_filesize` of at least `5M` and `post_max_size` of at least `16M`.
-
----
-
-## Seeded Portal Accounts
-| Portal | Email | Password |
-| :--- | :--- | :--- |
-| **Admin Portal (`/admin`)** | `cdc.admin@vit.ac.in` | `Admin@1234` |
-| **Guide Portal (`/guide`)** | `k.ramanathan@vit.ac.in` | `Portal@1234` |
-| **Student Portal (`/student`)** | `sneha.r2023@vitstudent.ac.in` | `Portal@1234` |

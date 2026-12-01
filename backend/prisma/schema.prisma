@@ -1,0 +1,494 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                  Int              @id @default(autoincrement())
+  name                String
+  email               String           @unique
+  googleId            String?          @map("google_id")
+  role                String           @default("STUDENT")
+  phone               String?
+  department          String?
+  avatarUrl           String?          @map("avatar_url")
+  isActive            Boolean          @default(true) @map("is_active")
+  lastLoginAt         DateTime?        @map("last_login_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+  studentProfile      StudentProfile?  @relation("StudentOwner")
+  facultyProfile      FacultyProfile?
+  mentoredStudents    StudentProfile[] @relation("AssignedGuide")
+  guideInternships    Internship[]     @relation("GuideInternships")
+  postedQuestions     CodingQuestion[]
+  auditLogs           AuditLog[]
+
+  @@map("users")
+}
+
+model StudentProfile {
+  id                   Int                    @id @default(autoincrement())
+  userId               Int                    @unique @map("user_id")
+  regNumber            String                 @unique @map("reg_number")
+  dob                  String?
+  gender               String?
+  address              String?
+  academicYear         String                 @default("2026-2027") @map("academic_year")
+  assignedGuideId      Int?                   @map("assigned_guide_id")
+  degree               String                 @default("B.Tech")
+  programme            String?
+  branch               String
+  graduationYear       Int                    @default(2027) @map("graduation_year")
+  semester             Int                    @default(7)
+  tenthPercentage      Float?                 @map("tenth_percentage")
+  twelfthPercentage    Float?                 @map("twelfth_percentage")
+  currentCgpa          Float                  @default(0) @map("current_cgpa")
+  activeBacklogs       Int                    @default(0) @map("active_backlogs")
+  historicalBacklogs   Int                    @default(0) @map("historical_backlogs")
+  semesterResults      Json                   @default("[]") @map("semester_results")
+  verificationStatus   String                 @default("VERIFIED") @map("verification_status")
+  verifiedBy           String?                @map("verified_by")
+  placementStatus      String                 @default("unplaced") @map("placement_status")
+  placedCompany        String?                @map("placed_company")
+  packageLpa           Float?                 @map("package_lpa")
+  skills               Json                   @default("{}")
+  parentContact        Json                   @default("{}") @map("parent_contact")
+  leetcodeUsername     String?                @map("leetcode_username")
+  codingStats          Json                   @default("{}") @map("coding_stats")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+
+  user               User                     @relation("StudentOwner", fields: [userId], references: [id], onDelete: Cascade)
+  assignedGuide      User?                    @relation("AssignedGuide", fields: [assignedGuideId], references: [id], onDelete: SetNull)
+  documents          StudentDocument[]
+  corrections        AcademicCorrection[]
+  applications       Application[]
+  internships        Internship[]
+  codingSolves       StudentCodingSolve[]
+  codingTracker      StudentCodingTracker?
+  dailyLogs          CodingDailyLog[]
+  weeklyReports      CodingWeeklyReport[]
+  abnormalActivities CodingAbnormalActivity[]
+  interviews         Interview[]
+  parentAlerts       ParentAlert[]
+  mentoringRemarks   MentoringRemark[]
+  mentorMessages     MentorMessage[]
+
+  @@map("student_profiles")
+}
+
+model FacultyProfile {
+  id                  Int      @id @default(autoincrement())
+  userId              Int      @unique @map("user_id")
+  employeeId          String   @unique @map("employee_id")
+  designation         String   @default("Assistant Professor")
+  coordinatorRole     String   @default("faculty_guide") @map("coordinator_role")
+  assignedBatches     String   @default("2027") @map("assigned_batches")
+  canManageDrives     Boolean  @default(false) @map("can_manage_drives")
+  canVerifyStudents   Boolean  @default(true) @map("can_verify_students")
+  portalActive        Boolean  @default(true) @map("portal_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("faculty_profiles")
+}
+
+model StudentDocument {
+  id                 Int      @id @default(autoincrement())
+  studentProfileId   Int      @map("student_profile_id")
+  name               String
+  category           String
+  storagePath        String   @map("storage_path")
+  storageBucket      String   @default("local") @map("storage_bucket")
+  mimeType           String?  @map("mime_type")
+  fileSize           String?  @map("file_size")
+  verificationStatus String   @default("PENDING_VERIFICATION") @map("verification_status")
+  verifiedBy         String?  @map("verified_by")
+  rejectionReason    String?  @map("rejection_reason")
+  internshipId       Int?     @map("internship_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@map("student_documents")
+}
+
+model AcademicCorrection {
+  id               Int      @id @default(autoincrement())
+  studentProfileId Int      @map("student_profile_id")
+  field            String
+  currentValue     String   @map("current_value")
+  requestedValue   String   @map("requested_value")
+  reason           String
+  status           String   @default("PENDING")
+  adminRemarks     String?  @map("admin_remarks")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@map("academic_corrections")
+}
+
+model Company {
+  id                  Int           @id @default(autoincrement())
+  name                String
+  industry            String
+  tier                String        @default("dream")
+  description         String?
+  workLocation        String?       @map("work_location")
+  applicationDeadline String        @map("application_deadline")
+  status              String        @default("ACTIVE")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+  roles               JobRole[]
+  applications        Application[]
+  interviews          Interview[]
+
+  @@map("companies")
+}
+
+model JobRole {
+  id                  Int           @id @default(autoincrement())
+  companyId           Int           @map("company_id")
+  roleCode            String        @unique @map("role_code")
+  roleTitle           String        @map("role_title")
+  jobType             String        @default("Full-time") @map("job_type")
+  packageCtc          String        @map("package_ctc")
+  packageLpa          Float         @default(0) @map("package_lpa")
+  stipend             String?
+  minCgpa             Float         @default(7.0) @map("min_cgpa")
+  minTenth            Float         @default(70) @map("min_tenth")
+  minTwelfth          Float         @default(70) @map("min_twelfth")
+  maxActiveBacklogs   Int           @default(0) @map("max_active_backlogs")
+  allowedBranches     Json          @default("[\"CSE\",\"IT\"]") @map("allowed_branches")
+  minCodingSolved     Int           @default(0) @map("min_coding_solved")
+  status              String        @default("open")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  applications Application[]
+
+  @@map("job_roles")
+}
+
+model Application {
+  id               Int      @id @default(autoincrement())
+  studentProfileId Int      @map("student_profile_id")
+  companyId        Int      @map("company_id")
+  jobRoleId        Int      @map("job_role_id")
+  status           String   @default("APPLIED")
+  nextStage        String?  @map("next_stage")
+  remarks          String?
+  appliedAt        DateTime @default(now()) @map("applied_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobRole        JobRole        @relation(fields: [jobRoleId], references: [id], onDelete: Cascade)
+
+  @@unique([studentProfileId, jobRoleId])
+  @@map("applications")
+}
+
+model Internship {
+  id                Int      @id @default(autoincrement())
+  studentProfileId  Int      @map("student_profile_id")
+  track             String
+  companyName       String   @map("company_name")
+  roleTitle         String   @map("role_title")
+  workProfile       String   @map("work_profile")
+  durationWeeks     Int      @map("duration_weeks")
+  stipend           String?
+  mode              String   @default("Hybrid")
+  semester          String?
+  startDate         String   @map("start_date")
+  endDate           String   @map("end_date")
+  facultyGuideId    Int?     @map("faculty_guide_id")
+  status            String   @default("PENDING_GUIDE_REVIEW")
+  convertedToPpo    Boolean  @default(false) @map("converted_to_ppo")
+  completionDocName String?  @map("completion_doc_name")
+  steps             Json     @default("[]")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  facultyGuide   User?          @relation("GuideInternships", fields: [facultyGuideId], references: [id], onDelete: SetNull)
+
+  @@map("internships")
+}
+
+model CodingQuestion {
+  id          Int                  @id @default(autoincrement())
+  title       String
+  leetcodeUrl String               @map("leetcode_url")
+  difficulty  String               @default("Easy")
+  topics      Json                 @default("[]")
+  postedDate  String               @map("posted_date")
+  dueDate     String               @map("due_date")
+  postedById  Int?                 @map("posted_by")
+  isActive    Boolean              @default(true) @map("is_active")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  postedBy    User?                @relation(fields: [postedById], references: [id], onDelete: SetNull)
+  solves      StudentCodingSolve[]
+
+  @@map("coding_questions")
+}
+
+model StudentCodingSolve {
+  id               Int      @id @default(autoincrement())
+  studentProfileId Int      @map("student_profile_id")
+  codingQuestionId Int?     @map("coding_question_id")
+  title            String
+  problemSlug      String?  @map("problem_slug")
+  leetcodeUrl      String?  @map("leetcode_url")
+  difficulty       String   @default("Medium")
+  topics           Json     @default("[]")
+  leetcodeTags     Json     @default("[]") @map("leetcode_tags")
+  solvedAt         DateTime @default(now()) @map("solved_at")
+
+  studentProfile StudentProfile  @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  question       CodingQuestion? @relation(fields: [codingQuestionId], references: [id], onDelete: Cascade)
+
+  @@unique([studentProfileId, codingQuestionId])
+  @@map("student_coding_solves")
+}
+
+model CodingTrackerSetting {
+  id              Int       @id @default(autoincrement())
+  startDate       String    @default("2026-11-19") @map("start_date")
+  weeklyTarget    Int       @default(10) @map("weekly_target")
+  abnormalJump    Int       @default(20) @map("abnormal_jump")
+  lastCompletedAt DateTime? @map("last_completed_at")
+  lastMode        String?   @map("last_mode")
+
+  @@map("coding_tracker_settings")
+}
+
+model StudentCodingTracker {
+  id                Int       @id @default(autoincrement())
+  studentProfileId  Int       @unique @map("student_profile_id")
+  trackingStatus    String    @default("PENDING_CHECK") @map("tracking_status")
+  statusDetail      String?   @map("status_detail")
+  curEasy           Int?      @map("cur_easy")
+  curMedium         Int?      @map("cur_medium")
+  curHard           Int?      @map("cur_hard")
+  baseEasy          Int?      @map("base_easy")
+  baseMedium        Int?      @map("base_medium")
+  baseHard          Int?      @map("base_hard")
+  wkEasy            Int?      @map("wk_easy")
+  wkMedium          Int?      @map("wk_medium")
+  wkHard            Int?      @map("wk_hard")
+  sinceStartEasy    Int       @default(0) @map("since_start_easy")
+  sinceStartMedium  Int       @default(0) @map("since_start_medium")
+  sinceStartHard    Int       @default(0) @map("since_start_hard")
+  sinceStartTotal   Int       @default(0) @map("since_start_total")
+  solvedThisWeek    Int       @default(0) @map("solved_this_week")
+  postedDone        Int       @default(0) @map("posted_done")
+  lastSolvedOn      String?   @map("last_solved_on")
+  lastCheckedAt     DateTime? @map("last_checked_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@map("student_coding_trackers")
+}
+
+model CodingDailyLog {
+  id               Int    @id @default(autoincrement())
+  logDate          String @map("log_date")
+  studentProfileId Int    @map("student_profile_id")
+  easy             Int    @default(0)
+  medium           Int    @default(0)
+  hard             Int    @default(0)
+  total            Int    @default(0)
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([logDate, studentProfileId])
+  @@map("coding_daily_logs")
+}
+
+model CodingWeeklyReport {
+  id               Int     @id @default(autoincrement())
+  weekEnding       String  @map("week_ending")
+  weekNumber       Int     @map("week_number")
+  studentProfileId Int     @map("student_profile_id")
+  easy             Int     @default(0)
+  medium           Int     @default(0)
+  hard             Int     @default(0)
+  solvedThisWeek   Int     @default(0) @map("solved_this_week")
+  totalSinceStart  Int     @default(0) @map("total_since_start")
+  postedDone       Int     @default(0) @map("posted_done")
+  targetMet        Boolean @default(false) @map("target_met")
+  flag             String?
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([weekEnding, studentProfileId])
+  @@map("coding_weekly_reports")
+}
+
+model CodingAbnormalActivity {
+  id                Int       @id @default(autoincrement())
+  detectedDate      String    @map("detected_date")
+  studentProfileId  Int       @map("student_profile_id")
+  jumpCount         Int       @map("jump_count")
+  easyDelta         Int       @default(0) @map("easy_delta")
+  mediumDelta       Int       @default(0) @map("medium_delta")
+  hardDelta         Int       @default(0) @map("hard_delta")
+  previousCheckedAt DateTime? @map("previous_checked_at")
+  reviewerNote      String?   @map("reviewer_note")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@map("coding_abnormal_activities")
+}
+
+model Interview {
+  id               Int      @id @default(autoincrement())
+  studentProfileId Int      @map("student_profile_id")
+  companyId        Int?     @map("company_id")
+  companyName      String   @map("company_name")
+  roleTitle        String   @map("role_title")
+  roundName        String   @map("round_name")
+  scheduledDate    String   @map("scheduled_date")
+  scheduledTime    String   @map("scheduled_time")
+  venueOrLink      String   @map("venue_or_link")
+  status           String   @default("Scheduled")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  company        Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@map("interviews")
+}
+
+model CalendarEvent {
+  id          Int      @id @default(autoincrement())
+  title       String
+  date        String
+  time        String
+  type        String
+  companyName String?  @map("company_name")
+  venueOrLink String?  @map("venue_or_link")
+  actionUrl   String?  @map("action_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("calendar_events")
+}
+
+model ParentAlert {
+  id               Int    @id @default(autoincrement())
+  studentProfileId Int    @map("student_profile_id")
+  companyName      String @map("company_name")
+  alertType        String @map("alert_type")
+  channel          String
+  scheduledDate    String @map("scheduled_date")
+  deliveryStatus   String @default("SCHEDULED") @map("delivery_status")
+  sampleMessage    String @map("sample_message")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@map("parent_alerts")
+}
+
+model MentoringRemark {
+  id               Int      @id @default(autoincrement())
+  studentProfileId Int      @map("student_profile_id")
+  authorUserId     Int      @map("author_user_id")
+  authorName       String   @map("author_name")
+  authorRole       String   @map("author_role")
+  category         String   @default("mentoring")
+  remark           String
+  isConfidential   Boolean  @default(true) @map("is_confidential")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@map("mentoring_remarks")
+}
+
+model MentorMessage {
+  id               Int       @id @default(autoincrement())
+  studentProfileId Int       @map("student_profile_id")
+  guideUserId      Int       @map("guide_user_id")
+  senderUserId     Int       @map("sender_user_id")
+  senderRole       String    @map("sender_role")
+  senderName       String    @map("sender_name")
+  message          String
+  readAt           DateTime? @map("read_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@map("mentor_messages")
+}
+
+model Notice {
+  id                      Int      @id @default(autoincrement())
+  title                   String
+  content                 String
+  publisherName           String   @map("publisher_name")
+  publisherRole           String   @map("publisher_role")
+  category                String   @default("General")
+  priority                String   @default("Normal")
+  targetPortal            String   @default("all") @map("target_portal")
+  targetBranches          Json?    @map("target_branches")
+  targetStudentProfileId  Int?     @map("target_student_profile_id")
+  targetGuideUserId       Int?     @map("target_guide_user_id")
+  expiryDate              String?  @map("expiry_date")
+  readByStudentIds        Json     @default("[]") @map("read_by_student_ids")
+  createdAt               DateTime @default(now()) @map("created_at")
+
+  @@map("notices")
+}
+
+model Mou {
+  id                Int      @id @default(autoincrement())
+  organizationName  String   @map("organization_name")
+  agreementDate     String   @map("agreement_date")
+  expiryDate        String   @map("expiry_date")
+  contactPerson     String   @map("contact_person")
+  contactEmail      String   @map("contact_email")
+  collaborationType String   @map("collaboration_type")
+  status            String   @default("ACTIVE")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@map("mous")
+}
+
+model ConsultancyRecord {
+  id                 Int      @id @default(autoincrement())
+  industryPartner    String   @map("industry_partner")
+  projectTitle       String   @map("project_title")
+  facultyCoordinator String   @map("faculty_coordinator")
+  duration           String
+  budget             String
+  status             String   @default("ONGOING")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@map("consultancy_records")
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  actorId   Int?     @map("actor_id")
+  actorName String?  @map("actor_name")
+  action    String
+  entity    String
+  entityId  String   @map("entity_id")
+  details   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+}
