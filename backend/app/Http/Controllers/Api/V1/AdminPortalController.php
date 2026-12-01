@@ -625,20 +625,36 @@ class AdminPortalController extends Controller
     public function backupSql(Request $request): Response
     {
         $pdo = DB::connection()->getPdo();
-        $tables = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(\PDO::FETCH_NUM);
-        $sql = "-- CDC Industrial Laravel Database Backup\n-- Generated: " . now()->toDateTimeString() . "\n\nSET FOREIGN_KEY_CHECKS=0;\n\n";
-        foreach ($tables as $t) {
-            $tbl = str_replace('`', '', $t[0]);
-            $create = $pdo->query("SHOW CREATE TABLE `{$tbl}`")->fetch(\PDO::FETCH_NUM);
-            $sql .= "DROP TABLE IF EXISTS `{$tbl}`;\n" . $create[1] . ";\n\n";
-            foreach ($pdo->query("SELECT * FROM `{$tbl}`")->fetchAll(\PDO::FETCH_ASSOC) as $r) {
-                $cols = array_map(static fn ($c) => '`' . str_replace('`', '', $c) . '`', array_keys($r));
-                $vals = array_map(static fn ($v) => $v === null ? 'NULL' : $pdo->quote((string)$v), array_values($r));
-                $sql .= "INSERT INTO `{$tbl}` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
+        $isSqlite = DB::getDriverName() === 'sqlite';
+        $sql = "-- CDC Industrial Laravel Database Backup\n-- Generated: " . now()->toDateTimeString() . "\n\n";
+
+        if ($isSqlite) {
+            $tables = $pdo->query("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")->fetchAll(\PDO::FETCH_NUM);
+            foreach ($tables as [$tbl, $ddl]) {
+                $sql .= "DROP TABLE IF EXISTS \"{$tbl}\";\n{$ddl};\n\n";
+                foreach ($pdo->query("SELECT * FROM \"{$tbl}\"")->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                    $cols = array_map(static fn ($c) => '"' . str_replace('"', '', $c) . '"', array_keys($r));
+                    $vals = array_map(static fn ($v) => $v === null ? 'NULL' : $pdo->quote((string)$v), array_values($r));
+                    $sql .= "INSERT INTO \"{$tbl}\" (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
+                }
+                $sql .= "\n";
             }
-            $sql .= "\n";
+        } else {
+            $tables = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(\PDO::FETCH_NUM);
+            $sql .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
+            foreach ($tables as $t) {
+                $tbl = str_replace('`', '', $t[0]);
+                $create = $pdo->query("SHOW CREATE TABLE `{$tbl}`")->fetch(\PDO::FETCH_NUM);
+                $sql .= "DROP TABLE IF EXISTS `{$tbl}`;\n" . $create[1] . ";\n\n";
+                foreach ($pdo->query("SELECT * FROM `{$tbl}`")->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                    $cols = array_map(static fn ($c) => '`' . str_replace('`', '', $c) . '`', array_keys($r));
+                    $vals = array_map(static fn ($v) => $v === null ? 'NULL' : $pdo->quote((string)$v), array_values($r));
+                    $sql .= "INSERT INTO `{$tbl}` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
+                }
+                $sql .= "\n";
+            }
+            $sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
         }
-        $sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
         $fname = 'cdc_industrial_backup_' . date('Ymd_His') . '.sql';
         AuditService::log('ADMIN_SQL_BACKUP', 'Database', 'cdc_industrial', "Downloaded {$fname}", null, $request);
 
