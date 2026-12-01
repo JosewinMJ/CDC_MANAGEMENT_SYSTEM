@@ -1,0 +1,10 @@
+node_modules
+cdc-portal/node_modules
+cdc-portal/dist
+backend/vendor
+backend/.env
+backend/bootstrap/cache/*.php
+backend/storage/logs/*.log
+.git
+.github
+*.log
