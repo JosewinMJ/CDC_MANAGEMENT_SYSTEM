@@ -5,6 +5,7 @@ import {
   Bell,
   Briefcase,
   Building2,
+  Calendar,
   Code2,
   FileDown,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
 import {
   CorrectionRequestSchema,
   InternshipSubmitSchema,
+  UpdateSkillsSchema,
   UpdateStudentPersonalSchema,
   type EligibilityEvaluation,
 } from '@cdc/shared-types';
@@ -42,22 +44,32 @@ interface StudentMeResponse {
   fullName: string;
   email: string;
   phone: string;
+  dob: string;
+  gender: string;
   address: string;
+  academicYear: string;
   assignedGuideName: string;
   assignedGuideEmail: string;
   academicRecord: {
     degree: string;
+    programme: string;
     branch: string;
     graduationYear: number;
+    semester: number;
     currentCgpa: number;
     tenthMarks: number;
     twelfthMarks: number;
     activeBacklogs: number;
+    historicalBacklogs: number;
+    semesterResults?: Array<{ semester: number; gpa: number; credits?: number }>;
     verificationStatus: string;
   };
   skills?: {
     technicalSkills?: string[];
+    nonTechnicalSkills?: string[];
     programmingLanguages?: string[];
+    toolsAndTechnologies?: string[];
+    achievements?: string[];
   };
   leetcodeUsername?: string;
   documents: Array<{
@@ -66,13 +78,18 @@ interface StudentMeResponse {
     category: string;
     fileSize: string;
     verificationStatus: string;
-    fileUrl?: string;
   }>;
   corrections: Array<{
     id: number;
     field: string;
     requestedValue: string;
     status: string;
+  }>;
+  mentoringRemarks?: Array<{
+    id: number;
+    authorName: string;
+    category: string;
+    remark: string;
   }>;
 }
 
@@ -88,13 +105,17 @@ interface CompanyRecord {
     roleTitle: string;
     packageLpa: number;
     minCgpa: number;
+    minTenth?: number;
+    minTwelfth?: number;
+    maxActiveBacklogs?: number;
+    allowedBranches?: string[];
   }>;
 }
 
 interface ApplicationRecord {
   id: number;
   status: string;
-  appliedAt?: string;
+  nextStage?: string | null;
   company?: { name: string };
   jobRole?: { roleTitle: string; packageLpa: number };
 }
@@ -106,7 +127,7 @@ interface InternshipRecord {
   roleTitle: string;
   durationWeeks: number;
   status: string;
-  guideRemarks?: string | null;
+  completionDocName?: string | null;
 }
 
 interface NoticeRecord {
@@ -135,13 +156,6 @@ interface CodingProfileResponse {
     dueDate: string;
     isSolved: boolean;
   }>;
-  topicStats: Array<{
-    topicName: string;
-    total: number;
-    easy: number;
-    medium: number;
-    hard: number;
-  }>;
 }
 
 interface ChatMsg {
@@ -152,11 +166,17 @@ interface ChatMsg {
   createdAt: string;
 }
 
+interface ChatResponse {
+  guide: { id: number; name: string; email: string } | null;
+  messages: ChatMsg[];
+}
+
 const NAV_ITEMS: NavItemConfig[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={17} /> },
   { id: 'profile', label: 'Profile & Dossier', icon: <UserCheck size={17} /> },
   { id: 'drives', label: 'Drives & Eligibility', icon: <Building2 size={17} /> },
   { id: 'internships', label: 'Internships', icon: <Briefcase size={17} /> },
+  { id: 'schedule', label: 'Interviews & Calendar', icon: <Calendar size={17} /> },
   { id: 'coding', label: 'Daily Coding DSA', icon: <Code2 size={17} /> },
   { id: 'chat', label: 'Mentor Chat', icon: <MessageSquare size={17} /> },
   { id: 'notices', label: 'Notices & Alerts', icon: <Bell size={17} /> },
@@ -175,6 +195,9 @@ export function StudentPortalPage() {
 
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [techSkillsCsv, setTechSkillsCsv] = useState('');
+  const [langsCsv, setLangsCsv] = useState('');
+  const [achievementsCsv, setAchievementsCsv] = useState('');
   const [corrField, setCorrField] = useState('currentCgpa');
   const [corrValue, setCorrValue] = useState('');
   const [corrReason, setCorrReason] = useState('');
@@ -214,13 +237,34 @@ export function StudentPortalPage() {
     queryKey: ['notices'],
     queryFn: () => apiRequest<NoticeRecord[]>('/notices'),
   });
+  const interviewsQ = useQuery({
+    queryKey: ['student-interviews'],
+    queryFn: () =>
+      apiRequest<
+        Array<{
+          id: number;
+          companyName: string;
+          roundName: string;
+          scheduledDate: string;
+          mode: string;
+          status: string;
+        }>
+      >('/interviews'),
+  });
+  const calendarQ = useQuery({
+    queryKey: ['calendar-events'],
+    queryFn: () =>
+      apiRequest<Array<{ id: number; title: string; date: string; category: string }>>(
+        '/calendar/events'
+      ),
+  });
   const codingQ = useQuery({
     queryKey: ['coding-profile'],
     queryFn: () => apiRequest<CodingProfileResponse>('/coding-challenge/profile'),
   });
   const chatQ = useQuery({
     queryKey: ['student-chat'],
-    queryFn: () => apiRequest<ChatMsg[]>('/chat/messages'),
+    queryFn: () => apiRequest<ChatResponse>('/chat/messages'),
   });
 
   const updatePersonalMut = useMutation({
@@ -229,6 +273,16 @@ export function StudentPortalPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['student-me'] });
       setBanner({ tone: 'success', message: 'Personal contact details updated.' });
+    },
+    onError: (err) => setBanner({ tone: 'error', message: err.message }),
+  });
+
+  const updateSkillsMut = useMutation({
+    mutationFn: (payload: unknown) =>
+      apiRequest('/students/me/skills', { method: 'PATCH', body: JSON.stringify(payload) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['student-me'] });
+      setBanner({ tone: 'success', message: 'Skills and achievements updated.' });
     },
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
   });
@@ -275,9 +329,18 @@ export function StudentPortalPage() {
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
   });
 
+  const deleteDocMut = useMutation({
+    mutationFn: (id: number) => apiRequest(`/students/me/documents/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['student-me'] });
+      setBanner({ tone: 'success', message: 'Document removed.' });
+    },
+    onError: (err) => setBanner({ tone: 'error', message: err.message }),
+  });
+
   const applyDriveMut = useMutation({
-    mutationFn: (payload: { companyId: number; jobRoleId: number }) =>
-      apiRequest('/applications', { method: 'POST', body: JSON.stringify(payload) }),
+    mutationFn: (roleId: number) =>
+      apiRequest('/applications', { method: 'POST', body: JSON.stringify({ roleId }) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['student-apps'] });
       setBanner({ tone: 'success', message: 'Application submitted successfully.' });
@@ -305,6 +368,28 @@ export function StudentPortalPage() {
       setIntProfile('');
       setBanner({ tone: 'success', message: 'Internship record submitted to your Faculty Guide.' });
     },
+    onError: (err) => setBanner({ tone: 'error', message: err.message }),
+  });
+
+  const completeInternMut = useMutation({
+    mutationFn: (id: number) =>
+      apiRequest(`/internships/${id}/completion`, {
+        method: 'POST',
+        body: JSON.stringify({ completionDocName: 'Internship_Completion_Certificate.pdf' }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['student-internships'] });
+      setBanner({
+        tone: 'success',
+        message: 'Internship marked completed with certificate reference.',
+      });
+    },
+    onError: (err) => setBanner({ tone: 'error', message: err.message }),
+  });
+
+  const markNoticeReadMut = useMutation({
+    mutationFn: (id: number) => apiRequest(`/notices/${id}/read`, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notices'] }),
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
   });
 
@@ -340,6 +425,19 @@ export function StudentPortalPage() {
   });
 
   const me = meQ.data;
+  const completionPct = me
+    ? Math.round(
+        ([
+          Boolean(me.phone),
+          Boolean(me.address),
+          me.documents.length > 0,
+          Boolean(me.leetcodeUsername),
+          (me.skills?.technicalSkills?.length ?? 0) > 0,
+        ].filter(Boolean).length /
+          5) *
+          100
+      )
+    : 0;
 
   return (
     <PortalShell
@@ -381,7 +479,7 @@ export function StudentPortalPage() {
             <KpiTile
               label="Current CGPA"
               value={me?.academicRecord.currentCgpa ?? '—'}
-              hint={`Backlogs: ${me?.academicRecord.activeBacklogs ?? 0}`}
+              hint={`Completion: ${completionPct}% · Backlogs: ${me?.academicRecord.activeBacklogs ?? 0}`}
             />
             <KpiTile
               label="Verification"
@@ -494,6 +592,62 @@ export function StudentPortalPage() {
           </Card>
 
           <Card
+            title="Skills & Professional Summary"
+            subtitle="Comma-separated technical skills & languages"
+          >
+            <form
+              className={styles.stack}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const splitCsv = (raw: string, fallback: string[]) =>
+                  raw
+                    ? raw
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                    : fallback;
+                const parsed = UpdateSkillsSchema.safeParse({
+                  technicalSkills: splitCsv(techSkillsCsv, me.skills?.technicalSkills ?? []),
+                  nonTechnicalSkills: me.skills?.nonTechnicalSkills ?? [],
+                  programmingLanguages: splitCsv(langsCsv, me.skills?.programmingLanguages ?? []),
+                  toolsAndTechnologies: me.skills?.toolsAndTechnologies ?? [],
+                  achievements: splitCsv(achievementsCsv, me.skills?.achievements ?? []),
+                });
+                if (!parsed.success) {
+                  setBanner({ tone: 'error', message: 'Check skills fields' });
+                  return;
+                }
+                updateSkillsMut.mutate(parsed.data);
+              }}
+            >
+              <Field label="Technical Skills">
+                <Input
+                  value={techSkillsCsv || (me.skills?.technicalSkills ?? []).join(', ')}
+                  onChange={(e) => setTechSkillsCsv(e.target.value)}
+                  placeholder="React, Node.js, PostgreSQL"
+                />
+              </Field>
+              <Field label="Programming Languages">
+                <Input
+                  value={langsCsv || (me.skills?.programmingLanguages ?? []).join(', ')}
+                  onChange={(e) => setLangsCsv(e.target.value)}
+                  placeholder="TypeScript, Python, Java"
+                />
+              </Field>
+              <Field label="Achievements">
+                <Input
+                  value={achievementsCsv || (me.skills?.achievements ?? []).join(', ')}
+                  onChange={(e) => setAchievementsCsv(e.target.value)}
+                  placeholder="Smart India Hackathon Finalist"
+                />
+              </Field>
+              <Button type="submit" disabled={updateSkillsMut.isPending}>
+                Save Skills Profile
+              </Button>
+            </form>
+          </Card>
+
+          <Card
             title="Academic Dossier & Correction Ticket"
             subtitle="Request CGPA or marksheet correction"
           >
@@ -577,6 +731,7 @@ export function StudentPortalPage() {
                     <th>Document</th>
                     <th>Category</th>
                     <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -588,6 +743,19 @@ export function StudentPortalPage() {
                         <Badge tone={doc.verificationStatus === 'VERIFIED' ? 'success' : 'warning'}>
                           {doc.verificationStatus}
                         </Badge>
+                      </td>
+                      <td className={styles.row}>
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            downloadProtectedFile(`/documents/${doc.id}/file`, doc.name)
+                          }
+                        >
+                          Download
+                        </Button>
+                        <Button variant="danger" onClick={() => deleteDocMut.mutate(doc.id)}>
+                          Delete
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -602,13 +770,25 @@ export function StudentPortalPage() {
         <div className={styles.stack}>
           {eligibilityResult && (
             <Card title={`Eligibility Evaluation: ${eligibilityResult.overallStatus}`}>
-              <div className={styles.row}>
-                <Badge tone={eligibilityResult.overallStatus === 'ELIGIBLE' ? 'success' : 'danger'}>
-                  {eligibilityResult.overallStatus}
-                </Badge>
-                {eligibilityResult.summaryReason && (
-                  <span className={styles.muted}>{eligibilityResult.summaryReason}</span>
-                )}
+              <div className={styles.stack}>
+                <div className={styles.row}>
+                  <Badge
+                    tone={eligibilityResult.overallStatus === 'ELIGIBLE' ? 'success' : 'danger'}
+                  >
+                    {eligibilityResult.overallStatus}
+                  </Badge>
+                  {eligibilityResult.summaryReason && (
+                    <span className={styles.muted}>{eligibilityResult.summaryReason}</span>
+                  )}
+                </div>
+                <div className={styles.pillList}>
+                  {Object.entries(eligibilityResult.criteria).map(([key, c]) => (
+                    <span key={key} className={styles.pill}>
+                      {c.label}: {c.passed ? 'Pass' : 'Fail'} ({c.studentValue} vs {c.requiredValue}
+                      )
+                    </span>
+                  ))}
+                </div>
               </div>
             </Card>
           )}
@@ -638,13 +818,7 @@ export function StudentPortalPage() {
                         <Button variant="secondary" onClick={() => evalEligMut.mutate(role.id)}>
                           Check Eligibility
                         </Button>
-                        <Button
-                          onClick={() =>
-                            applyDriveMut.mutate({ companyId: company.id, jobRoleId: role.id })
-                          }
-                        >
-                          Apply
-                        </Button>
+                        <Button onClick={() => applyDriveMut.mutate(role.id)}>Apply</Button>
                       </td>
                     </tr>
                   ))}
@@ -750,6 +924,7 @@ export function StudentPortalPage() {
                   <th>Company</th>
                   <th>Role</th>
                   <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -758,10 +933,73 @@ export function StudentPortalPage() {
                     <td>{i.companyName}</td>
                     <td>{i.roleTitle}</td>
                     <td>
-                      <Badge tone={i.status === 'APPROVED' ? 'success' : 'warning'}>
+                      <Badge
+                        tone={
+                          i.status === 'APPROVED' || i.status === 'COMPLETED'
+                            ? 'success'
+                            : 'warning'
+                        }
+                      >
                         {i.status}
                       </Badge>
                     </td>
+                    <td>
+                      {i.status === 'APPROVED' && (
+                        <Button variant="secondary" onClick={() => completeInternMut.mutate(i.id)}>
+                          Mark Completed
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+        </div>
+      )}
+
+      {activeNav === 'schedule' && (
+        <div className={styles.splitGrid}>
+          <Card title="Scheduled Interviews">
+            <Table>
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Round</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(interviewsQ.data ?? []).map((iv) => (
+                  <tr key={iv.id}>
+                    <td>{iv.companyName}</td>
+                    <td>{iv.roundName}</td>
+                    <td>{iv.scheduledDate}</td>
+                    <td>
+                      <Badge tone="info">{iv.status}</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+
+          <Card title="CDC Recruitment Calendar">
+            <Table>
+              <thead>
+                <tr>
+                  <th>Event</th>
+                  <th>Date</th>
+                  <th>Type</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(calendarQ.data ?? []).map((ev) => (
+                  <tr key={ev.id}>
+                    <td>{ev.title}</td>
+                    <td>{ev.date}</td>
+                    <td>{ev.category}</td>
                   </tr>
                 ))}
               </tbody>
@@ -828,10 +1066,13 @@ export function StudentPortalPage() {
       )}
 
       {activeNav === 'chat' && (
-        <Card title="1-to-1 Faculty Mentor Conversation">
+        <Card
+          title="1-to-1 Faculty Mentor Conversation"
+          subtitle={chatQ.data?.guide ? `Mentor: ${chatQ.data.guide.name}` : undefined}
+        >
           <div className={styles.stack}>
             <div className={styles.chatBox}>
-              {(chatQ.data ?? []).map((m) => (
+              {(chatQ.data?.messages ?? []).map((m) => (
                 <div
                   key={m.id}
                   className={`${styles.bubble} ${m.senderRole === 'STUDENT' ? styles.bubbleSelf : styles.bubblePeer}`}
@@ -865,17 +1106,30 @@ export function StudentPortalPage() {
       {activeNav === 'notices' && (
         <Card title="CDC Announcements & Mentor Instructions">
           <div className={styles.stack}>
-            {(noticesQ.data ?? []).map((n) => (
-              <div key={n.id} className={styles.subListItem}>
-                <div>
-                  <strong>{n.title}</strong>
-                  <p className={styles.muted}>
-                    Published by {n.publisherName} — {n.content}
-                  </p>
+            {(noticesQ.data ?? []).map((n) => {
+              const isRead =
+                Array.isArray(n.readByStudentIds) && me
+                  ? n.readByStudentIds.includes(String(me.id))
+                  : false;
+              return (
+                <div key={n.id} className={styles.subListItem}>
+                  <div>
+                    <strong>{n.title}</strong>
+                    <p className={styles.muted}>
+                      Published by {n.publisherName} — {n.content}
+                    </p>
+                  </div>
+                  <div className={styles.row}>
+                    <Badge tone={n.priority === 'URGENT' ? 'danger' : 'info'}>{n.priority}</Badge>
+                    {!isRead && (
+                      <Button variant="secondary" onClick={() => markNoticeReadMut.mutate(n.id)}>
+                        Mark Read
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <Badge tone={n.priority === 'URGENT' ? 'danger' : 'info'}>{n.priority}</Badge>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}

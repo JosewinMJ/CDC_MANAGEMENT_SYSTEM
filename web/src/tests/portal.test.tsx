@@ -102,6 +102,21 @@ describe('@cdc/web portals + axe-core accessibility', () => {
             highestLpa: 32,
             avgLpa: 11.4,
           };
+        } else if (url.includes('/chat/messages')) {
+          payload = { guide: null, messages: [] };
+        } else if (url.includes('/admin/reports')) {
+          payload = {
+            academicYear: 'ALL',
+            placementSummary: {
+              totalStudents: 25,
+              uniquePlaced: 19,
+              totalOffers: 21,
+              highestLpa: 32,
+              avgLpa: 11.4,
+            },
+            internshipSummary: { total: 10, approved: 8, completed: 6, ppoConversions: 3 },
+            companyStats: [],
+          };
         } else if (url.includes('/admin/audit-logs')) {
           payload = { audits: [] };
         }

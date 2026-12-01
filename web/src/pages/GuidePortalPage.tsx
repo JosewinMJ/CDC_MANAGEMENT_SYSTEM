@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, downloadProtectedFile } from '../lib/api';
 import {
   Badge,
   Button,
@@ -66,6 +66,10 @@ interface ChatThread {
   lastMessage: string | null;
 }
 
+interface GuideStudentChatResponse {
+  messages: Array<{ id: number; senderRole: string; senderName: string; message: string }>;
+}
+
 interface TrackerResponse {
   hodView: Array<{
     studentProfileId: number;
@@ -99,10 +103,13 @@ export function GuidePortalPage() {
 
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [remarkText, setRemarkText] = useState('');
+  const [remarkConfidential, setRemarkConfidential] = useState(true);
+  const [reviewRemarks, setReviewRemarks] = useState('');
   const [chatMessage, setChatMessage] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
+  const [noticeTargetStudent, setNoticeTargetStudent] = useState('');
   const [qUrl, setQUrl] = useState('');
   const [qDue, setQDue] = useState('2026-12-31');
 
@@ -118,19 +125,52 @@ export function GuidePortalPage() {
     queryKey: ['guide-threads'],
     queryFn: () => apiRequest<ChatThread[]>('/guide/chat/threads'),
   });
+  const noticesQ = useQuery({
+    queryKey: ['guide-notices'],
+    queryFn: () =>
+      apiRequest<
+        Array<{
+          id: number;
+          title: string;
+          priority: string;
+          readCount: number;
+          targetCount: number;
+        }>
+      >('/guide/notices'),
+  });
   const trackerQ = useQuery({
     queryKey: ['guide-tracker'],
     queryFn: () => apiRequest<TrackerResponse>('/coding-challenge/tracker'),
   });
 
   const selectedChatId = selectedStudentId ?? threadsQ.data?.[0]?.studentProfileId ?? null;
+
+  const menteeDetailQ = useQuery({
+    queryKey: ['guide-mentee-detail', selectedChatId],
+    enabled: Boolean(selectedChatId) && activeNav === 'mentees',
+    queryFn: () =>
+      apiRequest<{
+        student: {
+          regNumber: string;
+          branch: string;
+          currentCgpa: number;
+          activeBacklogs: number;
+          user: { name: string; email: string };
+          applications: Array<{ id: number; status: string; company: { name: string } }>;
+          mentoringRemarks: Array<{
+            id: number;
+            remark: string;
+            isConfidential: boolean;
+            authorName: string;
+          }>;
+        };
+      }>(`/guide/students/${selectedChatId}`),
+  });
+
   const studentChatQ = useQuery({
     queryKey: ['guide-chat', selectedChatId],
     enabled: Boolean(selectedChatId),
-    queryFn: () =>
-      apiRequest<Array<{ id: number; senderRole: string; senderName: string; message: string }>>(
-        `/guide/students/${selectedChatId}/chat`
-      ),
+    queryFn: () => apiRequest<GuideStudentChatResponse>(`/guide/students/${selectedChatId}/chat`),
   });
 
   const verifyDocMut = useMutation({
@@ -153,10 +193,11 @@ export function GuidePortalPage() {
     }) =>
       apiRequest(`/internships/${payload.id}/review`, {
         method: 'POST',
-        body: JSON.stringify({ decision: payload.decision }),
+        body: JSON.stringify({ decision: payload.decision, remarks: reviewRemarks || undefined }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['guide-internships'] });
+      setReviewRemarks('');
       setBanner({ tone: 'success', message: 'Internship review recorded.' });
     },
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
@@ -166,10 +207,11 @@ export function GuidePortalPage() {
     mutationFn: (payload: { studentId: number; remark: string }) =>
       apiRequest(`/guide/students/${payload.studentId}/remarks`, {
         method: 'POST',
-        body: JSON.stringify({ remark: payload.remark, isConfidential: false }),
+        body: JSON.stringify({ remark: payload.remark, isConfidential: remarkConfidential }),
       }),
     onSuccess: () => {
       setRemarkText('');
+      qc.invalidateQueries({ queryKey: ['guide-mentee-detail', selectedChatId] });
       setBanner({ tone: 'success', message: 'Mentoring remark saved.' });
     },
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
@@ -215,12 +257,14 @@ export function GuidePortalPage() {
           content: noticeContent,
           priority: 'HIGH',
           targetPortal: 'student',
+          ...(noticeTargetStudent ? { targetStudentProfileId: Number(noticeTargetStudent) } : {}),
         }),
       }),
     onSuccess: () => {
       setNoticeTitle('');
       setNoticeContent('');
-      setBanner({ tone: 'success', message: 'Notice broadcasted to all assigned mentees.' });
+      qc.invalidateQueries({ queryKey: ['guide-notices'] });
+      setBanner({ tone: 'success', message: 'Notice broadcasted to assigned mentee(s).' });
     },
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
   });
@@ -293,6 +337,7 @@ export function GuidePortalPage() {
                   <th>Name</th>
                   <th>CGPA</th>
                   <th>Status</th>
+                  <th>Inspect</th>
                 </tr>
               </thead>
               <tbody>
@@ -306,14 +351,35 @@ export function GuidePortalPage() {
                         {m.verificationStatus}
                       </Badge>
                     </td>
+                    <td>
+                      <Button variant="secondary" onClick={() => setSelectedStudentId(m.id)}>
+                        View Detail
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           </Card>
 
-          <Card title="Record Mentoring Remark">
+          <Card title="Mentee Detail & Mentoring Remark">
             <div className={styles.stack}>
+              {menteeDetailQ.data?.student && (
+                <div className={styles.subListItem}>
+                  <div>
+                    <strong>
+                      {menteeDetailQ.data.student.user.name} ({menteeDetailQ.data.student.regNumber}
+                      )
+                    </strong>
+                    <p className={styles.muted}>
+                      Branch: {menteeDetailQ.data.student.branch} · CGPA:{' '}
+                      {menteeDetailQ.data.student.currentCgpa} · Backlogs:{' '}
+                      {menteeDetailQ.data.student.activeBacklogs} · Applications:{' '}
+                      {menteeDetailQ.data.student.applications.length}
+                    </p>
+                  </div>
+                </div>
+              )}
               <Field label="Student">
                 <Select
                   value={selectedChatId ?? ''}
@@ -324,6 +390,15 @@ export function GuidePortalPage() {
                       {m.regNumber} — {m.user.name}
                     </option>
                   ))}
+                </Select>
+              </Field>
+              <Field label="Visibility">
+                <Select
+                  value={remarkConfidential ? 'confidential' : 'student'}
+                  onChange={(e) => setRemarkConfidential(e.target.value === 'confidential')}
+                >
+                  <option value="confidential">Confidential (Faculty & CDC Admin Only)</option>
+                  <option value="student">Shared with Student</option>
                 </Select>
               </Field>
               <Field label="Remark">
@@ -368,6 +443,12 @@ export function GuidePortalPage() {
                   <td>{d.category}</td>
                   <td className={styles.row}>
                     <Button
+                      variant="secondary"
+                      onClick={() => downloadProtectedFile(`/documents/${d.id}/file`, d.name)}
+                    >
+                      Inspect
+                    </Button>
+                    <Button
                       onClick={() => verifyDocMut.mutate({ docId: d.id, status: 'VERIFIED' })}
                     >
                       Verify
@@ -388,46 +469,65 @@ export function GuidePortalPage() {
 
       {activeNav === 'internships' && (
         <Card title="Internship Track Approvals">
-          <Table>
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Company & Role</th>
-                <th>Status</th>
-                <th>Decision</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(internshipsQ.data ?? []).map((item) => (
-                <tr key={item.id}>
-                  <td>{item.studentProfile?.user?.name || item.studentProfile?.regNumber}</td>
-                  <td>
-                    {item.companyName} — {item.roleTitle}
-                  </td>
-                  <td>
-                    <Badge tone={item.status === 'APPROVED' ? 'success' : 'warning'}>
-                      {item.status}
-                    </Badge>
-                  </td>
-                  <td className={styles.row}>
-                    <Button
-                      onClick={() => reviewInternMut.mutate({ id: item.id, decision: 'APPROVED' })}
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        reviewInternMut.mutate({ id: item.id, decision: 'CHANGES_REQUESTED' })
-                      }
-                    >
-                      Request Changes
-                    </Button>
-                  </td>
+          <div className={styles.stack}>
+            <Field label="Review Remarks (attached to next decision)">
+              <Input
+                value={reviewRemarks}
+                onChange={(e) => setReviewRemarks(e.target.value)}
+                placeholder="Optional note for student / CDC coordinator..."
+              />
+            </Field>
+            <Table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Company & Role</th>
+                  <th>Status</th>
+                  <th>Decision</th>
                 </tr>
-              ))}
-            </tbody>
-          </Table>
+              </thead>
+              <tbody>
+                {(internshipsQ.data ?? []).map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.studentProfile?.user?.name || item.studentProfile?.regNumber}</td>
+                    <td>
+                      {item.companyName} — {item.roleTitle}
+                    </td>
+                    <td>
+                      <Badge tone={item.status === 'APPROVED' ? 'success' : 'warning'}>
+                        {item.status}
+                      </Badge>
+                    </td>
+                    <td className={styles.row}>
+                      <Button
+                        onClick={() =>
+                          reviewInternMut.mutate({ id: item.id, decision: 'APPROVED' })
+                        }
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          reviewInternMut.mutate({ id: item.id, decision: 'CHANGES_REQUESTED' })
+                        }
+                      >
+                        Request Changes
+                      </Button>
+                      <Button
+                        variant="danger"
+                        onClick={() =>
+                          reviewInternMut.mutate({ id: item.id, decision: 'REJECTED' })
+                        }
+                      >
+                        Reject
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
         </Card>
       )}
 
@@ -446,7 +546,7 @@ export function GuidePortalPage() {
                 ))}
               </Select>
               <div className={styles.chatBox}>
-                {(studentChatQ.data ?? []).map((msg) => (
+                {(studentChatQ.data?.messages ?? []).map((msg) => (
                   <div
                     key={msg.id}
                     className={`${styles.bubble} ${msg.senderRole === 'GUIDE' ? styles.bubbleSelf : styles.bubblePeer}`}
@@ -500,26 +600,64 @@ export function GuidePortalPage() {
       )}
 
       {activeNav === 'notices' && (
-        <Card title="Publish Notice to Assigned Mentees">
-          <div className={styles.stack}>
-            <Field label="Notice Title">
-              <Input value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} />
-            </Field>
-            <Field label="Notice Details">
-              <Textarea
-                value={noticeContent}
-                onChange={(e) => setNoticeContent(e.target.value)}
-                rows={4}
-              />
-            </Field>
-            <Button
-              onClick={() => publishNoticeMut.mutate()}
-              disabled={!noticeTitle.trim() || !noticeContent.trim()}
-            >
-              Publish Broadcast Notice
-            </Button>
-          </div>
-        </Card>
+        <div className={styles.splitGrid}>
+          <Card title="Publish Notice to Assigned Mentees">
+            <div className={styles.stack}>
+              <Field label="Recipient Scope">
+                <Select
+                  value={noticeTargetStudent}
+                  onChange={(e) => setNoticeTargetStudent(e.target.value)}
+                >
+                  <option value="">All Assigned Mentees</option>
+                  {mentees.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.regNumber} — {m.user.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Notice Title">
+                <Input value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} />
+              </Field>
+              <Field label="Notice Details">
+                <Textarea
+                  value={noticeContent}
+                  onChange={(e) => setNoticeContent(e.target.value)}
+                  rows={4}
+                />
+              </Field>
+              <Button
+                onClick={() => publishNoticeMut.mutate()}
+                disabled={!noticeTitle.trim() || !noticeContent.trim()}
+              >
+                Publish Broadcast Notice
+              </Button>
+            </div>
+          </Card>
+
+          <Card title="Published Notice History & Read Status">
+            <Table>
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Priority</th>
+                  <th>Read Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(noticesQ.data ?? []).map((n) => (
+                  <tr key={n.id}>
+                    <td>{n.title}</td>
+                    <td>{n.priority}</td>
+                    <td>
+                      {n.readCount}/{n.targetCount}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+        </div>
       )}
 
       {activeNav === 'tracker' && (
