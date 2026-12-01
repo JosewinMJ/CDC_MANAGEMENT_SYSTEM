@@ -10,7 +10,7 @@ RUN npm run build
 FROM php:8.2-apache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git unzip libzip-dev libxml2-dev libonig-dev \
+    git unzip ca-certificates libzip-dev libxml2-dev libonig-dev \
   && docker-php-ext-install pdo_mysql zip mbstring xml bcmath opcache pcntl \
   && a2enmod rewrite headers \
   && rm -rf /var/lib/apt/lists/*
