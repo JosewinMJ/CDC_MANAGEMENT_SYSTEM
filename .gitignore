@@ -8,6 +8,7 @@ coverage/
 .env
 .env.local
 backend/.env
+backend/.pgdata/
 web/.env
 
 legacy/backend/vendor/

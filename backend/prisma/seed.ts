@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { prisma, disconnectDb } from '../src/lib/prisma.js';
 
 async function main() {
@@ -255,7 +254,8 @@ async function main() {
   await prisma.notice.create({
     data: {
       title: 'Razorpay SDE-1 Registrations Open',
-      content: 'Eligible 2027 batch students can submit their placement applications before deadline.',
+      content:
+        'Eligible 2027 batch students can submit their placement applications before deadline.',
       publisherName: admin.name,
       publisherRole: 'CDC Administrator',
       category: 'Placement',
@@ -289,7 +289,7 @@ async function main() {
 }
 
 main()
-  .catch(err => {
+  .catch((err) => {
     console.error(err);
     process.exit(1);
   })
