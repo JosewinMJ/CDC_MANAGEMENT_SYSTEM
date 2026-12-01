@@ -77,6 +77,7 @@ describe('@cdc/web portals + axe-core accessibility', () => {
           payload = {
             username: 'aarav_codes',
             trackingStatus: 'OK',
+            programStartDate: '2026-11-19',
             totalSolved: 120,
             easySolved: 50,
             mediumSolved: 55,
@@ -84,12 +85,20 @@ describe('@cdc/web portals + axe-core accessibility', () => {
             solvedThisWeek: 5,
             weeklyTarget: 7,
             postedQuestions: [],
+            solvedProblems: [],
+            weeklyReports: [],
             topicStats: [],
           };
         } else if (url.includes('/guide/dashboard')) {
           payload = { mentees: [], documents: [] };
         } else if (url.includes('/coding-challenge/tracker')) {
-          payload = { hodView: [] };
+          payload = {
+            settings: { startDate: '2026-11-19', weeklyTarget: 10, abnormalJump: 20 },
+            hodView: [],
+            abnormalActivities: [],
+            weeklyReports: [],
+            dailyLogs: [],
+          };
         } else if (url.includes('/admin/dashboard')) {
           payload = {
             totalStudents: 25,

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Bell, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import styles from './primitives.module.css';
 
 export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
@@ -160,6 +161,161 @@ export function FeedbackBanner({
   );
 }
 
+export function Tabs({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: Array<{ id: string; label: string }>;
+  active: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className={styles.tabs} role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={active === t.id}
+          onClick={() => onChange(t.id)}
+          className={`${styles.tabBtn} ${active === t.id ? styles.tabBtnActive : ''}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ProgressRing({
+  percentage,
+  size = 86,
+  stroke = 8,
+  color = 'var(--cdc-blue)',
+  label = 'Complete',
+}: {
+  percentage: number;
+  size?: number;
+  stroke?: number;
+  color?: string;
+  label?: string;
+}) {
+  const pct = Math.max(0, Math.min(100, Math.round(percentage)));
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (pct / 100) * circumference;
+
+  return (
+    <div className={styles.ringWrap} style={{ width: size, height: size }}>
+      <svg width={size} height={size}>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="#e2e8f0"
+          strokeWidth={stroke}
+          fill="none"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={color}
+          strokeWidth={stroke}
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          strokeLinecap="round"
+          fill="none"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <div className={styles.ringText}>
+        <span>{pct}%</span>
+        <span className={styles.ringSub}>{label}</span>
+      </div>
+    </div>
+  );
+}
+
+export function ProgressBar({ value, max = 100 }: { value: number; max?: number }) {
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  return (
+    <div
+      className={styles.barTrack}
+      role="progressbar"
+      aria-valuenow={pct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={`${pct}%`}
+    >
+      <div className={styles.barFill} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+export function StepperTimeline({
+  steps,
+}: {
+  steps: Array<{ label: string; state: 'done' | 'pending' | 'rejected' }>;
+}) {
+  return (
+    <div className={styles.stepper}>
+      {steps.map((s, idx) => (
+        <span
+          key={`${s.label}-${idx}`}
+          className={`${styles.stepItem} ${
+            s.state === 'done' ? styles.stepDone : s.state === 'rejected' ? styles.stepRejected : ''
+          }`}
+        >
+          {s.state === 'done' ? (
+            <CheckCircle2 size={14} />
+          ) : s.state === 'rejected' ? (
+            <XCircle size={14} />
+          ) : (
+            <Clock size={14} />
+          )}
+          <span>{s.label}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  if (!open) return null;
+  return (
+    <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={styles.modalBox}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>{title}</h2>
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  detail: string;
+  priority?: string;
+}
+
 export interface NavItemConfig {
   id: string;
   label: string;
@@ -175,6 +331,7 @@ export function PortalShell({
   activeNav,
   onSelectNav,
   headerActions,
+  notifications = [],
   onSwitchPortal,
   onSignOut,
   children,
@@ -187,10 +344,13 @@ export function PortalShell({
   activeNav: string;
   onSelectNav: (id: string) => void;
   headerActions?: React.ReactNode;
+  notifications?: NotificationItem[];
   onSwitchPortal: () => void;
   onSignOut: () => void;
   children: React.ReactNode;
 }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   return (
     <div className={styles.shell}>
       <aside className={styles.sidebar} aria-label={`${portalTitle} navigation`}>
@@ -239,10 +399,46 @@ export function PortalShell({
               Career Development Centre — TypeScript Monorepo Platform
             </p>
           </div>
-          {headerActions}
+          <div className={styles.topbarActions}>
+            <button
+              type="button"
+              className={styles.bellBtn}
+              aria-label="Notifications"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Bell size={18} />
+              {notifications.length > 0 && (
+                <span className={styles.bellBadge}>{notifications.length}</span>
+              )}
+            </button>
+            {headerActions}
+          </div>
         </header>
         <main className={styles.content}>{children}</main>
       </div>
+
+      {drawerOpen && (
+        <div className={styles.drawerBackdrop} role="dialog" aria-label="Notifications Drawer">
+          <div className={styles.drawerPanel}>
+            <div className={styles.cardHeader}>
+              <h2 className={styles.cardTitle}>Notifications ({notifications.length})</h2>
+              <Button variant="secondary" onClick={() => setDrawerOpen(false)}>
+                Close
+              </Button>
+            </div>
+            {notifications.length === 0 ? (
+              <p className={styles.cardSubtitle}>All caught up — no unread notifications.</p>
+            ) : (
+              notifications.map((n) => (
+                <div key={n.id} className={styles.card}>
+                  <strong>{n.title}</strong>
+                  <p className={styles.cardSubtitle}>{n.detail}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
 import { CreateCompanySchema, ConsultancySchema, MouSchema, NoticeSchema } from '@cdc/shared-types';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, downloadProtectedFile } from '../lib/api';
+import { DsaTrackerPanel } from '../components/DsaTrackerPanel';
 import {
   Badge,
   Button,
@@ -28,8 +29,11 @@ import {
   Input,
   KpiGrid,
   KpiTile,
+  Modal,
   PortalShell,
+  ProgressBar,
   Select,
+  StepperTimeline,
   Table,
   Textarea,
   type NavItemConfig,
@@ -104,7 +108,8 @@ const NAV_ITEMS: NavItemConfig[] = [
   { id: 'notices', label: 'Notice Management', icon: <BellRing size={17} /> },
   { id: 'reports', label: 'Reports & SheetJS', icon: <FileSpreadsheet size={17} /> },
   { id: 'mous', label: 'MOUs & Consultancies', icon: <Handshake size={17} /> },
-  { id: 'audit', label: 'Audit & DSA Program', icon: <Activity size={17} /> },
+  { id: 'tracker', label: 'DSA Tracker & Launch', icon: <Code2 size={17} /> },
+  { id: 'audit', label: 'Audit Logs', icon: <Activity size={17} /> },
 ];
 
 export function AdminPortalPage() {
@@ -115,11 +120,16 @@ export function AdminPortalPage() {
   const [banner, setBanner] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
 
   const [studentSearch, setStudentSearch] = useState('');
+  const [branchFilter, setBranchFilter] = useState('ALL');
   const [newStuReg, setNewStuReg] = useState('');
   const [newStuName, setNewStuName] = useState('');
   const [newStuEmail, setNewStuEmail] = useState('');
   const [newStuBranch, setNewStuBranch] = useState('CSE');
   const [newStuCgpa, setNewStuCgpa] = useState('8.5');
+  const [editingStudent, setEditingStudent] = useState<AdminStudentRow | null>(null);
+  const [editCgpa, setEditCgpa] = useState('');
+  const [editBacklogs, setEditBacklogs] = useState('');
+  const [editPlacement, setEditPlacement] = useState('');
 
   const [newFacEmpId, setNewFacEmpId] = useState('');
   const [newFacName, setNewFacName] = useState('');
@@ -129,9 +139,13 @@ export function AdminPortalPage() {
   const [compIndustry, setCompIndustry] = useState('Software & Cloud');
   const [compTier, setCompTier] = useState<'marquee' | 'super_dream' | 'dream' | 'core'>('dream');
   const [compRole, setCompRole] = useState('');
+  const [compJobType, setCompJobType] = useState<
+    'Full-time' | 'Internship' | 'Internship + Full-time'
+  >('Full-time');
   const [compLpa, setCompLpa] = useState('12');
   const [compMinCgpa, setCompMinCgpa] = useState('7.0');
   const [compMaxBacklogs, setCompMaxBacklogs] = useState('0');
+  const [compBranches, setCompBranches] = useState('CSE, IT, AIML, ECE');
   const [compDeadline, setCompDeadline] = useState('2026-12-30');
   const [eligSummary, setEligSummary] = useState<{
     companyName: string;
@@ -141,24 +155,34 @@ export function AdminPortalPage() {
 
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
+  const [noticePriority, setNoticePriority] = useState<'Normal' | 'High' | 'Urgent'>('High');
   const [noticePortal, setNoticePortal] = useState<'all' | 'student' | 'guide'>('all');
   const [reportYear, setReportYear] = useState('ALL');
   const [sheetFile, setSheetFile] = useState<File | null>(null);
 
   const [mouOrg, setMouOrg] = useState('');
-  const [mouDate, setMouDate] = useState('2026-01-15');
-  const [conClient, setConClient] = useState('');
+  const [mouAgree, setMouAgree] = useState('2026-07-01');
+  const [mouExpiry, setMouExpiry] = useState('2029-06-30');
+  const [mouPerson, setMouPerson] = useState('');
+  const [mouEmail, setMouEmail] = useState('');
+  const [mouType, setMouType] = useState('Placement & Training');
+
+  const [conPartner, setConPartner] = useState('');
   const [conTitle, setConTitle] = useState('');
-  const [conAmount, setConAmount] = useState('150000');
+  const [conCoord, setConCoord] = useState('');
+  const [conDuration, setConDuration] = useState('6 Months');
+  const [conBudget, setConBudget] = useState('₹5,00,000');
 
   const dashQ = useQuery({
     queryKey: ['admin-dash'],
     queryFn: () => apiRequest<AdminDashboardResponse>('/admin/dashboard'),
   });
   const studentsQ = useQuery({
-    queryKey: ['admin-students', studentSearch],
+    queryKey: ['admin-students', studentSearch, branchFilter],
     queryFn: () =>
-      apiRequest<AdminStudentRow[]>(`/admin/students?q=${encodeURIComponent(studentSearch)}`),
+      apiRequest<AdminStudentRow[]>(
+        `/admin/students?q=${encodeURIComponent(studentSearch)}&branch=${encodeURIComponent(branchFilter)}`
+      ),
   });
   const facultyQ = useQuery({
     queryKey: ['admin-faculty'],
@@ -231,6 +255,7 @@ export function AdminPortalPage() {
         companyStats: Array<{
           id: number;
           name: string;
+          tier: string;
           applicants: number;
           shortlisted: number;
           selected: number;
@@ -241,14 +266,28 @@ export function AdminPortalPage() {
     queryKey: ['admin-mous'],
     queryFn: () =>
       apiRequest<
-        Array<{ id: number; organizationName: string; signedDate: string; status: string }>
+        Array<{
+          id: number;
+          organizationName: string;
+          agreementDate: string;
+          expiryDate: string;
+          collaborationType: string;
+          status: string;
+        }>
       >('/admin/mous'),
   });
   const conQ = useQuery({
     queryKey: ['admin-cons'],
     queryFn: () =>
       apiRequest<
-        Array<{ id: number; clientName: string; projectTitle: string; amountInr: number }>
+        Array<{
+          id: number;
+          industryPartner: string;
+          projectTitle: string;
+          facultyCoordinator: string;
+          budget: string;
+          status: string;
+        }>
       >('/admin/consultancies'),
   });
   const auditQ = useQuery({
@@ -293,13 +332,18 @@ export function AdminPortalPage() {
       id: number;
       verificationStatus?: string;
       assignedGuideId?: number | null;
+      currentCgpa?: number;
+      activeBacklogs?: number;
+      placementStatus?: string;
     }) =>
       apiRequest(`/admin/students/${payload.id}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
       }),
     onSuccess: () => {
+      setEditingStudent(null);
       qc.invalidateQueries({ queryKey: ['admin-students'] });
+      qc.invalidateQueries({ queryKey: ['admin-dash'] });
       setBanner({ tone: 'success', message: 'Student record updated.' });
     },
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
@@ -309,6 +353,7 @@ export function AdminPortalPage() {
     mutationFn: (id: number) => apiRequest(`/admin/students/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-students'] });
+      qc.invalidateQueries({ queryKey: ['admin-dash'] });
       setBanner({ tone: 'success', message: 'Student removed.' });
     },
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
@@ -331,7 +376,12 @@ export function AdminPortalPage() {
   });
 
   const toggleFacultyPermMut = useMutation({
-    mutationFn: (payload: { id: number; canManageDrives?: boolean; canVerifyStudents?: boolean }) =>
+    mutationFn: (payload: {
+      id: number;
+      canManageDrives?: boolean;
+      canVerifyStudents?: boolean;
+      portalActive?: boolean;
+    }) =>
       apiRequest(`/admin/faculty/${payload.id}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
@@ -446,6 +496,8 @@ export function AdminPortalPage() {
       apiRequest('/admin/mous', { method: 'POST', body: JSON.stringify(payload) }),
     onSuccess: () => {
       setMouOrg('');
+      setMouPerson('');
+      setMouEmail('');
       qc.invalidateQueries({ queryKey: ['admin-mous'] });
       setBanner({ tone: 'success', message: 'MOU record added.' });
     },
@@ -462,8 +514,9 @@ export function AdminPortalPage() {
     mutationFn: (payload: unknown) =>
       apiRequest('/admin/consultancies', { method: 'POST', body: JSON.stringify(payload) }),
     onSuccess: () => {
-      setConClient('');
+      setConPartner('');
       setConTitle('');
+      setConCoord('');
       qc.invalidateQueries({ queryKey: ['admin-cons'] });
       setBanner({ tone: 'success', message: 'Consultancy project added.' });
     },
@@ -476,18 +529,11 @@ export function AdminPortalPage() {
     onError: (err) => setBanner({ tone: 'error', message: err.message }),
   });
 
-  const launchDsaMut = useMutation({
-    mutationFn: () =>
-      apiRequest('/admin/coding-challenge/tracker/launch', {
-        method: 'POST',
-        body: JSON.stringify({ weeklyTarget: 7, startDate: '2026-12-01', fetchHistory: false }),
-      }),
-    onSuccess: () =>
-      setBanner({ tone: 'success', message: 'DSA tracker baseline program launched.' }),
-    onError: (err) => setBanner({ tone: 'error', message: err.message }),
-  });
-
   const dash = dashQ.data;
+  const placedPct =
+    dash && dash.totalStudents > 0
+      ? Math.round((dash.placedStudents / dash.totalStudents) * 100)
+      : 0;
 
   return (
     <PortalShell
@@ -498,6 +544,26 @@ export function AdminPortalPage() {
       navItems={NAV_ITEMS}
       activeNav={activeNav}
       onSelectNav={setActiveNav}
+      notifications={[
+        ...((dash?.pendingInternships ?? 0) > 0
+          ? [
+              {
+                id: 'pend-int',
+                title: `${dash?.pendingInternships} Pending Internships`,
+                detail: 'Awaiting CDC final approval',
+              },
+            ]
+          : []),
+        ...((dash?.pendingCorrections ?? 0) > 0
+          ? [
+              {
+                id: 'pend-corr',
+                title: `${dash?.pendingCorrections} Academic Correction Tickets`,
+                detail: 'Student CGPA/marks ticket queue',
+              },
+            ]
+          : []),
+      ]}
       headerActions={
         <Button
           variant="secondary"
@@ -522,28 +588,75 @@ export function AdminPortalPage() {
       )}
 
       {activeNav === 'dashboard' && (
-        <KpiGrid>
-          <KpiTile label="Total Students" value={dash?.totalStudents ?? 0} />
-          <KpiTile
-            label="Placed Students"
-            value={dash?.placedStudents ?? 0}
-            hint={`Highest: ${dash?.highestLpa ?? 0} LPA`}
-          />
-          <KpiTile
-            label="Active Drives"
-            value={dash?.activeDrives ?? 0}
-            hint={`Avg Package: ${dash?.avgLpa ?? 0} LPA`}
-          />
-          <KpiTile
-            label="Pending Reviews"
-            value={
-              (dash?.pendingInternships ?? 0) +
-              (dash?.pendingCorrections ?? 0) +
-              (dash?.pendingDocuments ?? 0)
-            }
-            hint="Internships, Docs & Tickets"
-          />
-        </KpiGrid>
+        <div className={styles.stack}>
+          <KpiGrid>
+            <KpiTile
+              label="Total Students"
+              value={dash?.totalStudents ?? 0}
+              hint={`${dash?.totalFaculty ?? 0} faculty guides`}
+            />
+            <KpiTile
+              label="Placed Students"
+              value={dash?.placedStudents ?? 0}
+              hint={`Rate: ${placedPct}% · Highest: ${dash?.highestLpa ?? 0} LPA`}
+            />
+            <KpiTile
+              label="Active Drives"
+              value={dash?.activeDrives ?? 0}
+              hint={`Avg Package: ${dash?.avgLpa ?? 0} LPA`}
+            />
+            <KpiTile
+              label="Pending Actions"
+              value={
+                (dash?.pendingInternships ?? 0) +
+                (dash?.pendingCorrections ?? 0) +
+                (dash?.pendingDocuments ?? 0)
+              }
+              hint="Internships, Docs & Tickets"
+            />
+          </KpiGrid>
+
+          {reportsQ.data && (
+            <Card title="Placement Progress & Company Funnel">
+              <div className={styles.stack}>
+                <div>
+                  <div className={styles.row} style={{ justifyContent: 'space-between' }}>
+                    <strong>Overall Placement Coverage ({placedPct}%)</strong>
+                    <span>
+                      {dash?.placedStudents ?? 0} / {dash?.totalStudents ?? 0} students placed
+                    </span>
+                  </div>
+                  <ProgressBar
+                    value={dash?.placedStudents ?? 0}
+                    max={Math.max(1, dash?.totalStudents ?? 1)}
+                  />
+                </div>
+                <Table>
+                  <thead>
+                    <tr>
+                      <th>Recruiter</th>
+                      <th>Tier</th>
+                      <th>Applicants</th>
+                      <th>Shortlisted</th>
+                      <th>Selected</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportsQ.data.companyStats.map((c) => (
+                      <tr key={c.id}>
+                        <td>{c.name}</td>
+                        <td>{c.tier.toUpperCase()}</td>
+                        <td>{c.applicants}</td>
+                        <td>{c.shortlisted}</td>
+                        <td>{c.selected}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            </Card>
+          )}
+        </div>
       )}
 
       {activeNav === 'students' && (
@@ -587,11 +700,20 @@ export function AdminPortalPage() {
           <Card
             title="Institutional Student Roster"
             action={
-              <Input
-                value={studentSearch}
-                onChange={(e) => setStudentSearch(e.target.value)}
-                placeholder="Search reg no, name, email..."
-              />
+              <div className={styles.row}>
+                <Select value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
+                  <option value="ALL">All Branches</option>
+                  <option value="CSE">CSE</option>
+                  <option value="IT">IT</option>
+                  <option value="AIML">AIML</option>
+                  <option value="ECE">ECE</option>
+                </Select>
+                <Input
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search reg no, name..."
+                />
+              </div>
             }
           >
             <Table>
@@ -638,6 +760,17 @@ export function AdminPortalPage() {
                       </Badge>
                     </td>
                     <td className={styles.row}>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setEditingStudent(s);
+                          setEditCgpa(String(s.currentCgpa));
+                          setEditBacklogs(String(s.activeBacklogs));
+                          setEditPlacement(s.placementStatus);
+                        }}
+                      >
+                        Edit
+                      </Button>
                       {s.verificationStatus !== 'VERIFIED' && (
                         <Button
                           variant="secondary"
@@ -657,6 +790,55 @@ export function AdminPortalPage() {
               </tbody>
             </Table>
           </Card>
+
+          <Modal
+            open={Boolean(editingStudent)}
+            title={
+              editingStudent ? `Edit ${editingStudent.user.name} (${editingStudent.regNumber})` : ''
+            }
+            onClose={() => setEditingStudent(null)}
+          >
+            {editingStudent && (
+              <form
+                className={styles.stack}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  patchStudentMut.mutate({
+                    id: editingStudent.id,
+                    currentCgpa: Number(editCgpa),
+                    activeBacklogs: Number(editBacklogs),
+                    placementStatus: editPlacement,
+                  });
+                }}
+              >
+                <Field label="Current CGPA">
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editCgpa}
+                    onChange={(e) => setEditCgpa(e.target.value)}
+                  />
+                </Field>
+                <Field label="Active Backlogs">
+                  <Input
+                    type="number"
+                    value={editBacklogs}
+                    onChange={(e) => setEditBacklogs(e.target.value)}
+                  />
+                </Field>
+                <Field label="Placement Status">
+                  <Select value={editPlacement} onChange={(e) => setEditPlacement(e.target.value)}>
+                    <option value="eligible">eligible</option>
+                    <option value="placed">placed</option>
+                    <option value="higher_studies">higher_studies</option>
+                  </Select>
+                </Field>
+                <Button type="submit" disabled={patchStudentMut.isPending}>
+                  Save Changes
+                </Button>
+              </form>
+            )}
+          </Modal>
         </div>
       )}
 
@@ -688,12 +870,13 @@ export function AdminPortalPage() {
             </div>
           </Card>
 
-          <Card title="Faculty Mentors & Role Permissions">
+          <Card title="Faculty Mentors & Governance Permissions">
             <Table>
               <thead>
                 <tr>
                   <th>Emp ID</th>
                   <th>Name</th>
+                  <th>Role</th>
                   <th>Mentees</th>
                   <th>Permissions</th>
                 </tr>
@@ -703,6 +886,7 @@ export function AdminPortalPage() {
                   <tr key={f.id}>
                     <td>{f.employeeId}</td>
                     <td>{f.user.name}</td>
+                    <td>{f.coordinatorRole}</td>
                     <td>{f.user.mentoredStudents.length}</td>
                     <td className={styles.row}>
                       <Button
@@ -714,7 +898,7 @@ export function AdminPortalPage() {
                           })
                         }
                       >
-                        Verify Students: {f.canVerifyStudents ? 'ON' : 'OFF'}
+                        Verify: {f.canVerifyStudents ? 'ON' : 'OFF'}
                       </Button>
                       <Button
                         variant={f.canManageDrives ? 'primary' : 'secondary'}
@@ -725,7 +909,15 @@ export function AdminPortalPage() {
                           })
                         }
                       >
-                        Manage Drives: {f.canManageDrives ? 'ON' : 'OFF'}
+                        Drives: {f.canManageDrives ? 'ON' : 'OFF'}
+                      </Button>
+                      <Button
+                        variant={f.portalActive ? 'secondary' : 'danger'}
+                        onClick={() =>
+                          toggleFacultyPermMut.mutate({ id: f.id, portalActive: !f.portalActive })
+                        }
+                      >
+                        {f.portalActive ? 'Portal Active' : 'Suspended'}
                       </Button>
                     </td>
                   </tr>
@@ -751,9 +943,14 @@ export function AdminPortalPage() {
                   industry: compIndustry,
                   tier: compTier,
                   roleTitle: compRole,
+                  jobType: compJobType,
                   packageLpa: Number(compLpa),
                   minCgpa: Number(compMinCgpa),
                   maxActiveBacklogs: Number(compMaxBacklogs),
+                  allowedBranches: compBranches
+                    .split(',')
+                    .map((s) => s.trim().toUpperCase())
+                    .filter(Boolean),
                   applicationDeadline: compDeadline,
                 });
                 if (!parsed.success) {
@@ -784,6 +981,16 @@ export function AdminPortalPage() {
                     <option value="core">Core</option>
                   </Select>
                 </Field>
+                <Field label="Opportunity Type">
+                  <Select
+                    value={compJobType}
+                    onChange={(e) => setCompJobType(e.target.value as typeof compJobType)}
+                  >
+                    <option value="Full-time">Full-time</option>
+                    <option value="Internship">Internship</option>
+                    <option value="Internship + Full-time">Internship + Full-time</option>
+                  </Select>
+                </Field>
                 <Field label="Role Title">
                   <Input value={compRole} onChange={(e) => setCompRole(e.target.value)} required />
                 </Field>
@@ -809,6 +1016,9 @@ export function AdminPortalPage() {
                     value={compMaxBacklogs}
                     onChange={(e) => setCompMaxBacklogs(e.target.value)}
                   />
+                </Field>
+                <Field label="Allowed Branches (CSV)">
+                  <Input value={compBranches} onChange={(e) => setCompBranches(e.target.value)} />
                 </Field>
                 <Field label="Application Deadline">
                   <Input
@@ -914,48 +1124,59 @@ export function AdminPortalPage() {
 
       {activeNav === 'internships' && (
         <Card title="CDC Internship Coordination & Final Approval">
-          <Table>
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Company & Role</th>
-                <th>Current Status</th>
-                <th>Final Decision</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(internshipsQ.data ?? []).map((i) => (
-                <tr key={i.id}>
-                  <td>{i.studentProfile?.user?.name || i.studentProfile?.regNumber}</td>
-                  <td>
-                    {i.companyName} — {i.roleTitle}
-                  </td>
-                  <td>
-                    <Badge
-                      tone={
-                        i.status === 'APPROVED' || i.status === 'COMPLETED' ? 'success' : 'warning'
-                      }
-                    >
-                      {i.status}
-                    </Badge>
-                  </td>
-                  <td className={styles.row}>
-                    <Button
-                      onClick={() => reviewInternMut.mutate({ id: i.id, decision: 'APPROVED' })}
-                    >
-                      Final Approve
-                    </Button>
-                    <Button
-                      variant="danger"
-                      onClick={() => reviewInternMut.mutate({ id: i.id, decision: 'REJECTED' })}
-                    >
-                      Reject
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <div className={styles.stack}>
+            {(internshipsQ.data ?? []).map((i) => (
+              <div key={i.id} className={styles.subListItem}>
+                <div className={styles.stack}>
+                  <strong>
+                    {i.studentProfile?.user?.name || i.studentProfile?.regNumber} — {i.companyName}{' '}
+                    ({i.roleTitle})
+                  </strong>
+                  <StepperTimeline
+                    steps={[
+                      { label: 'Submitted', state: 'done' },
+                      {
+                        label: 'Guide Review',
+                        state: ['PENDING_CDC_APPROVAL', 'APPROVED', 'COMPLETED'].includes(i.status)
+                          ? 'done'
+                          : i.status === 'REJECTED'
+                            ? 'rejected'
+                            : 'pending',
+                      },
+                      {
+                        label: 'CDC Final Approval',
+                        state: ['APPROVED', 'COMPLETED'].includes(i.status)
+                          ? 'done'
+                          : i.status === 'REJECTED'
+                            ? 'rejected'
+                            : 'pending',
+                      },
+                    ]}
+                  />
+                </div>
+                <div className={styles.row}>
+                  <Badge
+                    tone={
+                      i.status === 'APPROVED' || i.status === 'COMPLETED' ? 'success' : 'warning'
+                    }
+                  >
+                    {i.status}
+                  </Badge>
+                  <Button
+                    onClick={() => reviewInternMut.mutate({ id: i.id, decision: 'APPROVED' })}
+                  >
+                    Final Approve
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onClick={() => reviewInternMut.mutate({ id: i.id, decision: 'REJECTED' })}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         </Card>
       )}
 
@@ -968,7 +1189,7 @@ export function AdminPortalPage() {
                   <th>Student</th>
                   <th>Company & Role</th>
                   <th>Stage</th>
-                  <th>Advance</th>
+                  <th>Update Stage</th>
                 </tr>
               </thead>
               <tbody>
@@ -981,18 +1202,21 @@ export function AdminPortalPage() {
                     <td>
                       <Badge tone={a.status === 'SELECTED' ? 'success' : 'info'}>{a.status}</Badge>
                     </td>
-                    <td className={styles.row}>
-                      <Button
-                        variant="secondary"
-                        onClick={() => updateStageMut.mutate({ id: a.id, status: 'SHORTLISTED' })}
+                    <td>
+                      <Select
+                        aria-label={`Stage for application ${a.id}`}
+                        value={a.status}
+                        onChange={(e) =>
+                          updateStageMut.mutate({ id: a.id, status: e.target.value })
+                        }
                       >
-                        Shortlist
-                      </Button>
-                      <Button
-                        onClick={() => updateStageMut.mutate({ id: a.id, status: 'SELECTED' })}
-                      >
-                        Mark Selected
-                      </Button>
+                        <option value="APPLIED">APPLIED</option>
+                        <option value="ASSESSMENT">ASSESSMENT</option>
+                        <option value="SHORTLISTED">SHORTLISTED</option>
+                        <option value="INTERVIEW">INTERVIEW</option>
+                        <option value="SELECTED">SELECTED</option>
+                        <option value="REJECTED">REJECTED</option>
+                      </Select>
                     </td>
                   </tr>
                 ))}
@@ -1054,7 +1278,7 @@ export function AdminPortalPage() {
                   title: noticeTitle,
                   content: noticeContent,
                   targetPortal: noticePortal,
-                  priority: 'HIGH',
+                  priority: noticePriority,
                 });
                 if (!parsed.success) {
                   setBanner({
@@ -1074,6 +1298,16 @@ export function AdminPortalPage() {
                   <option value="all">All Portals (Students & Guides)</option>
                   <option value="student">Students Only</option>
                   <option value="guide">Faculty Guides Only</option>
+                </Select>
+              </Field>
+              <Field label="Priority">
+                <Select
+                  value={noticePriority}
+                  onChange={(e) => setNoticePriority(e.target.value as typeof noticePriority)}
+                >
+                  <option value="Normal">Normal</option>
+                  <option value="High">High</option>
+                  <option value="Urgent">Urgent</option>
                 </Select>
               </Field>
               <Field label="Title">
@@ -1103,6 +1337,7 @@ export function AdminPortalPage() {
                 <tr>
                   <th>Title</th>
                   <th>Scope</th>
+                  <th>Priority</th>
                   <th>Readers</th>
                 </tr>
               </thead>
@@ -1111,6 +1346,7 @@ export function AdminPortalPage() {
                   <tr key={n.id}>
                     <td>{n.title}</td>
                     <td>{n.targetPortal}</td>
+                    <td>{n.priority}</td>
                     <td>{n.readCount}</td>
                   </tr>
                 ))}
@@ -1221,7 +1457,11 @@ export function AdminPortalPage() {
                 e.preventDefault();
                 const parsed = MouSchema.safeParse({
                   organizationName: mouOrg,
-                  signedDate: mouDate,
+                  agreementDate: mouAgree,
+                  expiryDate: mouExpiry,
+                  contactPerson: mouPerson,
+                  contactEmail: mouEmail,
+                  collaborationType: mouType,
                   status: 'ACTIVE',
                 });
                 if (!parsed.success) {
@@ -1234,22 +1474,47 @@ export function AdminPortalPage() {
                 addMouMut.mutate(parsed.data);
               }}
             >
-              <div className={styles.row}>
+              <div className={styles.formGrid}>
                 <Input
                   value={mouOrg}
                   onChange={(e) => setMouOrg(e.target.value)}
-                  placeholder="Partner organization name"
+                  placeholder="Partner Organization"
+                  required
                 />
-                <Input type="date" value={mouDate} onChange={(e) => setMouDate(e.target.value)} />
-                <Button type="submit">Add MOU</Button>
+                <Input
+                  value={mouPerson}
+                  onChange={(e) => setMouPerson(e.target.value)}
+                  placeholder="Contact Person"
+                  required
+                />
+                <Input
+                  type="email"
+                  value={mouEmail}
+                  onChange={(e) => setMouEmail(e.target.value)}
+                  placeholder="Contact Email"
+                  required
+                />
+                <Input
+                  value={mouType}
+                  onChange={(e) => setMouType(e.target.value)}
+                  placeholder="Collaboration Type"
+                  required
+                />
+                <Input type="date" value={mouAgree} onChange={(e) => setMouAgree(e.target.value)} />
+                <Input
+                  type="date"
+                  value={mouExpiry}
+                  onChange={(e) => setMouExpiry(e.target.value)}
+                />
               </div>
+              <Button type="submit">Add MOU</Button>
             </form>
             <Table>
               <thead>
                 <tr>
                   <th>Organization</th>
-                  <th>Signed</th>
-                  <th>Status</th>
+                  <th>Period</th>
+                  <th>Type</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -1257,8 +1522,10 @@ export function AdminPortalPage() {
                 {(mousQ.data ?? []).map((m) => (
                   <tr key={m.id}>
                     <td>{m.organizationName}</td>
-                    <td>{m.signedDate}</td>
-                    <td>{m.status}</td>
+                    <td>
+                      {m.agreementDate} → {m.expiryDate}
+                    </td>
+                    <td>{m.collaborationType}</td>
                     <td>
                       <Button variant="danger" onClick={() => deleteMouMut.mutate(m.id)}>
                         Delete
@@ -1277,9 +1544,11 @@ export function AdminPortalPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const parsed = ConsultancySchema.safeParse({
-                  clientName: conClient,
+                  industryPartner: conPartner,
                   projectTitle: conTitle,
-                  amountInr: Number(conAmount),
+                  facultyCoordinator: conCoord,
+                  duration: conDuration,
+                  budget: conBudget,
                 });
                 if (!parsed.success) {
                   setBanner({
@@ -1293,20 +1562,32 @@ export function AdminPortalPage() {
             >
               <div className={styles.formGrid}>
                 <Input
-                  value={conClient}
-                  onChange={(e) => setConClient(e.target.value)}
-                  placeholder="Client name"
+                  value={conPartner}
+                  onChange={(e) => setConPartner(e.target.value)}
+                  placeholder="Industry Partner"
+                  required
                 />
                 <Input
                   value={conTitle}
                   onChange={(e) => setConTitle(e.target.value)}
-                  placeholder="Project title"
+                  placeholder="Project Title"
+                  required
                 />
                 <Input
-                  type="number"
-                  value={conAmount}
-                  onChange={(e) => setConAmount(e.target.value)}
-                  placeholder="INR amount"
+                  value={conCoord}
+                  onChange={(e) => setConCoord(e.target.value)}
+                  placeholder="Faculty Coordinator"
+                  required
+                />
+                <Input
+                  value={conDuration}
+                  onChange={(e) => setConDuration(e.target.value)}
+                  placeholder="Duration"
+                />
+                <Input
+                  value={conBudget}
+                  onChange={(e) => setConBudget(e.target.value)}
+                  placeholder="Budget"
                 />
               </div>
               <Button type="submit">Add Consultancy</Button>
@@ -1314,18 +1595,18 @@ export function AdminPortalPage() {
             <Table>
               <thead>
                 <tr>
-                  <th>Client</th>
+                  <th>Partner</th>
                   <th>Project</th>
-                  <th>Amount (INR)</th>
+                  <th>Budget</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {(conQ.data ?? []).map((c) => (
                   <tr key={c.id}>
-                    <td>{c.clientName}</td>
+                    <td>{c.industryPartner}</td>
                     <td>{c.projectTitle}</td>
-                    <td>{c.amountInr}</td>
+                    <td>{c.budget}</td>
                     <td>
                       <Button variant="danger" onClick={() => deleteConMut.mutate(c.id)}>
                         Delete
@@ -1339,45 +1620,31 @@ export function AdminPortalPage() {
         </div>
       )}
 
-      {activeNav === 'audit' && (
-        <div className={styles.stack}>
-          <Card
-            title="Institute Daily DSA Program Control"
-            action={
-              <Button onClick={() => launchDsaMut.mutate()} disabled={launchDsaMut.isPending}>
-                <Code2 size={16} />
-                <span>Launch DSA Tracker Baseline</span>
-              </Button>
-            }
-          >
-            <p className={styles.muted}>
-              Initialize or reset weekly target checkpoints across enrolled cohorts.
-            </p>
-          </Card>
+      {activeNav === 'tracker' && <DsaTrackerPanel isAdmin={true} />}
 
-          <Card title="Recent Immutable Audit Logs">
-            <Table>
-              <thead>
-                <tr>
-                  <th>Actor</th>
-                  <th>Action</th>
-                  <th>Resource</th>
-                  <th>Summary</th>
+      {activeNav === 'audit' && (
+        <Card title="Immutable Institutional Audit Logs">
+          <Table>
+            <thead>
+              <tr>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Resource</th>
+                <th>Summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(auditQ.data?.audits ?? []).map((log) => (
+                <tr key={log.id}>
+                  <td>{log.actorName}</td>
+                  <td>{log.action}</td>
+                  <td>{log.resourceType}</td>
+                  <td>{log.summary}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {(auditQ.data?.audits ?? []).map((log) => (
-                  <tr key={log.id}>
-                    <td>{log.actorName}</td>
-                    <td>{log.action}</td>
-                    <td>{log.resourceType}</td>
-                    <td>{log.summary}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </Card>
-        </div>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
       )}
     </PortalShell>
   );
