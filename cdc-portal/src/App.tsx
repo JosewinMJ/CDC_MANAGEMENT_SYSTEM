@@ -1,47 +1,54 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { AppShell } from './components/layout/AppShell';
 import { RequirePortalAuth } from './components/auth/RequirePortalAuth';
-import { ChangePatternCard } from './components/auth/ChangePatternCard';
 import { PortalLoginPage } from './features/auth/PortalLoginPage';
 
-// Features
-import { StudentDashboard } from './features/dashboard/StudentDashboard';
-import { UnifiedCalendarPage } from './features/calendar/UnifiedCalendarPage';
-import { ProfileLayout } from './features/profile/ProfileLayout';
-import { CompanyListPage } from './features/companies/CompanyListPage';
-import { CompanyDetailPage } from './features/companies/CompanyDetailPage';
-import { EligibilityCheckerPage } from './features/eligibility/EligibilityCheckerPage';
-import { MyApplicationsPage } from './features/applications/MyApplicationsPage';
-import { InterviewSchedulesPage } from './features/interviews/InterviewSchedulesPage';
+// Lazy-loaded Features & Portals for fast initial page load
+const StudentDashboard = lazy(() => import('./features/dashboard/StudentDashboard').then(m => ({ default: m.StudentDashboard })));
+const UnifiedCalendarPage = lazy(() => import('./features/calendar/UnifiedCalendarPage').then(m => ({ default: m.UnifiedCalendarPage })));
+const ProfileLayout = lazy(() => import('./features/profile/ProfileLayout').then(m => ({ default: m.ProfileLayout })));
+const CompanyListPage = lazy(() => import('./features/companies/CompanyListPage').then(m => ({ default: m.CompanyListPage })));
+const CompanyDetailPage = lazy(() => import('./features/companies/CompanyDetailPage').then(m => ({ default: m.CompanyDetailPage })));
+const EligibilityCheckerPage = lazy(() => import('./features/eligibility/EligibilityCheckerPage').then(m => ({ default: m.EligibilityCheckerPage })));
+const MyApplicationsPage = lazy(() => import('./features/applications/MyApplicationsPage').then(m => ({ default: m.MyApplicationsPage })));
+const InterviewSchedulesPage = lazy(() => import('./features/interviews/InterviewSchedulesPage').then(m => ({ default: m.InterviewSchedulesPage })));
 
-import { InternshipLayout } from './features/internships/InternshipLayout';
-import { MyInternshipsPage } from './features/internships/MyInternshipsPage';
-import { RegisterInternshipPage } from './features/internships/RegisterInternshipPage';
-import { InternshipOpportunitiesPage } from './features/internships/InternshipOpportunitiesPage';
+const InternshipLayout = lazy(() => import('./features/internships/InternshipLayout').then(m => ({ default: m.InternshipLayout })));
+const MyInternshipsPage = lazy(() => import('./features/internships/MyInternshipsPage').then(m => ({ default: m.MyInternshipsPage })));
+const RegisterInternshipPage = lazy(() => import('./features/internships/RegisterInternshipPage').then(m => ({ default: m.RegisterInternshipPage })));
+const InternshipOpportunitiesPage = lazy(() => import('./features/internships/InternshipOpportunitiesPage').then(m => ({ default: m.InternshipOpportunitiesPage })));
 
-import { DailyCodingDashboard } from './features/daily-coding/DailyCodingDashboard';
-import { TopicProgressPage } from './features/daily-coding/TopicProgressPage';
-import { SolvedProblemsPage } from './features/daily-coding/SolvedProblemsPage';
-import { PostedQuestionsPage } from './features/daily-coding/PostedQuestionsPage';
-import { WeeklyReportsPage } from './features/daily-coding/WeeklyReportsPage';
-import { RegisterLeetCodePage } from './features/daily-coding/RegisterLeetCodePage';
+const DailyCodingDashboard = lazy(() => import('./features/daily-coding/DailyCodingDashboard').then(m => ({ default: m.DailyCodingDashboard })));
+const TopicProgressPage = lazy(() => import('./features/daily-coding/TopicProgressPage').then(m => ({ default: m.TopicProgressPage })));
+const SolvedProblemsPage = lazy(() => import('./features/daily-coding/SolvedProblemsPage').then(m => ({ default: m.SolvedProblemsPage })));
+const PostedQuestionsPage = lazy(() => import('./features/daily-coding/PostedQuestionsPage').then(m => ({ default: m.PostedQuestionsPage })));
+const WeeklyReportsPage = lazy(() => import('./features/daily-coding/WeeklyReportsPage').then(m => ({ default: m.WeeklyReportsPage })));
+const RegisterLeetCodePage = lazy(() => import('./features/daily-coding/RegisterLeetCodePage').then(m => ({ default: m.RegisterLeetCodePage })));
 
-import { NoticesPage } from './features/notices/NoticesPage';
-import { MentorChatPage } from './features/chat/MentorChatPage';
-import { ParentAlertsPage } from './features/parent-alerts/ParentAlertsPage';
+const NoticesPage = lazy(() => import('./features/notices/NoticesPage').then(m => ({ default: m.NoticesPage })));
+const MentorChatPage = lazy(() => import('./features/chat/MentorChatPage').then(m => ({ default: m.MentorChatPage })));
+const ParentAlertsPage = lazy(() => import('./features/parent-alerts/ParentAlertsPage').then(m => ({ default: m.ParentAlertsPage })));
+const ChangePatternCard = lazy(() => import('./components/auth/ChangePatternCard').then(m => ({ default: m.ChangePatternCard })));
 
 // Integrated Guide & Admin Portals (Laravel 12 Industrial Backend)
-import { GuidePortal } from './features/guide/GuidePortal';
-import { AdminPortal } from './features/admin/AdminPortal';
+const GuidePortal = lazy(() => import('./features/guide/GuidePortal').then(m => ({ default: m.GuidePortal })));
+const AdminPortal = lazy(() => import('./features/admin/AdminPortal').then(m => ({ default: m.AdminPortal })));
+
+const RouteFallback = () => (
+  <div className="min-h-[40vh] flex items-center justify-center p-6 text-xs font-semibold text-slate-500">
+    Loading view...
+  </div>
+);
 
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <AuthProvider>
         <NotificationProvider>
+          <Suspense fallback={<RouteFallback />}>
           <Routes>
             {/* Portal Selector Landing Screen (3 direct portal options, no credentials) */}
             <Route path="/" element={<PortalLoginPage />} />
@@ -149,6 +156,7 @@ export const App: React.FC = () => {
             {/* Catch-all Redirect to Portal Selector */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </NotificationProvider>
       </AuthProvider>
     </BrowserRouter>

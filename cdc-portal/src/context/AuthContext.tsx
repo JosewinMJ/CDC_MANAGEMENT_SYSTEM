@@ -63,26 +63,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activeUser = readStoredUser(activeScope);
 
   useEffect(() => {
-    const scopes: PortalScope[] = ['student', 'guide', 'admin'];
-    scopes.forEach(scope => {
-      if (!getAuthToken(scope)) return;
-      apiRequest<AuthenticatedUser>('/auth/me', { portal: scope })
-        .then(user => {
-          if (roleMatchesPortal(user.role, scope)) {
-            localStorage.setItem(USER_KEYS[scope], JSON.stringify(user));
-            bump();
-          } else {
-            setAuthToken(null, scope);
-            localStorage.removeItem(USER_KEYS[scope]);
-            bump();
-          }
-        })
-        .catch(() => {
+    if (typeof window === 'undefined') return;
+    const p = window.location.pathname;
+    if (!p.startsWith('/student') && !p.startsWith('/guide') && !p.startsWith('/admin')) {
+      return;
+    }
+    const scope = detectPortalFromPath(p);
+    if (!getAuthToken(scope)) return;
+    apiRequest<AuthenticatedUser>('/auth/me', { portal: scope })
+      .then(user => {
+        if (roleMatchesPortal(user.role, scope)) {
+          localStorage.setItem(USER_KEYS[scope], JSON.stringify(user));
+          bump();
+        } else {
           setAuthToken(null, scope);
           localStorage.removeItem(USER_KEYS[scope]);
           bump();
-        });
-    });
+        }
+      })
+      .catch(() => {
+        setAuthToken(null, scope);
+        localStorage.removeItem(USER_KEYS[scope]);
+        bump();
+      });
   }, []);
 
   const fallbackUser: AuthenticatedUser = {
